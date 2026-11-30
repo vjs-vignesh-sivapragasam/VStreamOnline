@@ -362,7 +362,7 @@ const SettingsScreen = () => {
             <SettingItem
               title="Buy Me a Coffee"
               icon="cafe-outline"
-              subtitle="Support VPLEX development via UPI (GPay / PhonePe)"
+              subtitle="Support StreamPlay development via UPI (GPay / PhonePe)"
               badgeText="Support ❤️"
               badgeColor="#FF9F0A"
               onPress={() => onSettingsItemPress('/settings/coffee')}

@@ -183,7 +183,7 @@ const AboutUsScreen: React.FC = () => {
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    await Clipboard.setStringAsync(`VPLEX v${appVersion}`);
+    await Clipboard.setStringAsync(`StreamPlay v${appVersion}`);
     triggerToast(`App version v${appVersion} copied!`);
   };
 
@@ -191,7 +191,7 @@ const AboutUsScreen: React.FC = () => {
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    const emailUrl = 'mailto:vigneshsivapragasam28@gmail.com?subject=VPLEX%20Feedback%20%26%20Inquiry';
+    const emailUrl = 'mailto:vigneshsivapragasam28@gmail.com?subject=StreamPlay%20Feedback%20%26%20Inquiry';
     const canOpen = await Linking.canOpenURL(emailUrl).catch(() => false);
     if (canOpen) {
       await Linking.openURL(emailUrl);
@@ -219,7 +219,7 @@ const AboutUsScreen: React.FC = () => {
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    const waUrl = 'https://wa.me/918122396125?text=Hi%20Vignesh,%20I%20am%20using%20VPLEX!';
+    const waUrl = 'https://wa.me/918122396125?text=Hi%20Vignesh,%20I%20am%20using%20StreamPlay!';
     const canOpen = await Linking.canOpenURL(waUrl).catch(() => false);
     if (canOpen) {
       await Linking.openURL(waUrl);
@@ -234,16 +234,16 @@ const AboutUsScreen: React.FC = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
     const fullContact =
-      'S Vignesh (VIKI)\nCreator & Lead Architect • VPLEX\n' +
+      'S Vignesh (VIKI)\nCreator & Lead Architect • StreamPlay\n' +
       'Email: vigneshsivapragasam28@gmail.com\n' +
       'Phone: +91 8122396125\n' +
       'WhatsApp: https://wa.me/918122396125\n' +
-      'Platform: VPLEX Next-Gen Media Streaming';
+      'Platform: StreamPlay Next-Gen Media Streaming';
 
     try {
       await Share.share({
         message: fullContact,
-        title: 'S Vignesh (VIKI) - VPLEX Developer Card',
+        title: 'S Vignesh (VIKI) - StreamPlay Developer Card',
       });
     } catch {
       await Clipboard.setStringAsync(fullContact);
@@ -526,7 +526,7 @@ const AboutUsScreen: React.FC = () => {
                 </View>
               </View>
               <Text style={styles.coffeeDesc}>
-                Love VPLEX? Fuel future development & server upkeep with a small UPI contribution!
+                Love StreamPlay? Fuel future development & server upkeep with a small UPI contribution!
               </Text>
               <TouchableOpacity
                 style={[styles.coffeeBtn, { backgroundColor: '#FF9F0A' }]}
@@ -567,7 +567,7 @@ const AboutUsScreen: React.FC = () => {
             <Text style={styles.cardSectionTitle}>THE CREATOR'S PHILOSOPHY</Text>
           </View>
           <Text style={styles.missionQuote}>
-            "VPLEX was crafted to eliminate modern streaming clutter: zero intrusive popups, seamless P2P torrent playback, and an uncompromising pursuit of cinematic visual excellence."
+            "StreamPlay was crafted to eliminate modern streaming clutter: zero intrusive popups, seamless P2P torrent playback, and an uncompromising pursuit of cinematic visual excellence."
           </Text>
 
           {/* Skill / Architecture Pills */}
@@ -588,7 +588,7 @@ const AboutUsScreen: React.FC = () => {
           </View>
         </Animated.View>
 
-        {/* ── 4. VPLEX ARCHITECTURAL HIGHLIGHTS (Bento Grid) ── */}
+        {/* ── 4. StreamPlay ARCHITECTURAL HIGHLIGHTS (Bento Grid) ── */}
         <Animated.View
           style={[
             styles.bentoSection,
@@ -751,7 +751,7 @@ const AboutUsScreen: React.FC = () => {
             />
             <View style={styles.appHeaderTextWrap}>
               <View style={styles.appNameRow}>
-                <Text style={styles.appName}>VPLEX</Text>
+                <Text style={styles.appName}>StreamPlay</Text>
                 <TouchableOpacity
                   style={[
                     styles.versionBadge,
@@ -827,7 +827,7 @@ const AboutUsScreen: React.FC = () => {
             <Text style={styles.disclaimerTitle}>PLATFORM DISCLAIMER</Text>
           </View>
           <Text style={styles.disclaimerText}>
-            VPLEX is an open-source media player and aggregator designed to index public torrent listings and user-configured feeds. VPLEX does not host, store, or stream copyrighted material on its own servers. All content is fetched directly from decentralized peers and third-party indexers.
+            StreamPlay is an open-source media player and aggregator designed to index public torrent listings and user-configured feeds. StreamPlay does not host, store, or stream copyrighted material on its own servers. All content is fetched directly from decentralized peers and third-party indexers.
           </Text>
 
           <View style={styles.footerNoteRow}>

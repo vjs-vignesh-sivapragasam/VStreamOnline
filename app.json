@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "vplex",
+    "name": "StreamPlay",
     "slug": "vstreamonline",
     "version": "1.0.0",
     "orientation": "default",
@@ -15,12 +15,12 @@
     "splash": {
       "image": "assets/images/splash.png",
       "resizeMode": "contain",
-      "backgroundColor": "#08080a"
+      "backgroundColor": "#060714"
     },
     "ios": {
       "icon": "assets/images/icon.png",
       "supportsTablet": true,
-      "backgroundColor": "#000000",
+      "backgroundColor": "#060714",
       "bundleIdentifier": "com.vijayyuvi.vstreamonline",
       "infoPlist": {
         "UIBackgroundModes": [
@@ -48,7 +48,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "assets/images/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#060714"
       },
       "package": "com.vijayyuvi.vstreamonline",
       "supportsPictureInPicture": true,

@@ -157,7 +157,7 @@ export default function BuyMeACoffeeScreen() {
 
     const amountStr = activeAmount.toFixed(2);
     const payeeName = DEVELOPER_NAME;
-    const note = 'Buy Me A Coffee - VPLEX';
+    const note = 'Buy Me A Coffee - StreamPlay';
 
     // Target UPI ID
     const upiId = appToUse === 'phonepe' ? PHONEPE_UPI_ID : GPAY_UPI_ID;
@@ -203,16 +203,16 @@ export default function BuyMeACoffeeScreen() {
   const handleSharePaymentDetails = async () => {
     await triggerHaptic(Haptics.ImpactFeedbackStyle.Light);
     const message =
-      `Support VPLEX Developer (${DEVELOPER_NAME}):\n` +
+      `Support StreamPlay Developer (${DEVELOPER_NAME}):\n` +
       `• Google Pay (GPay): ${GPAY_UPI_ID}\n` +
       `• PhonePe: ${PHONEPE_UPI_ID}\n` +
       `• Suggested Amount: ₹${activeAmount}\n` +
-      `Thank you for keeping VPLEX alive and free!`;
+      `Thank you for keeping StreamPlay alive and free!`;
 
     try {
       await Share.share({
         message,
-        title: 'Support VPLEX Developer via UPI',
+        title: 'Support StreamPlay Developer via UPI',
       });
     } catch {
       await Clipboard.setStringAsync(GPAY_UPI_ID);
@@ -275,9 +275,9 @@ export default function BuyMeACoffeeScreen() {
           <View style={styles.heroIconBadge}>
             <Ionicons name="cafe" size={32} color="#FF9F0A" />
           </View>
-          <Text style={styles.heroTitle}>Enjoying VPLEX?</Text>
+          <Text style={styles.heroTitle}>Enjoying StreamPlay?</Text>
           <Text style={styles.heroSubtitle}>
-            VPLEX is completely free, ad-free, and community powered. Your contribution directly covers
+            StreamPlay is completely free, ad-free, and community powered. Your contribution directly covers
             server hosting, mirrors & continuous development!
           </Text>
           <View style={styles.developerTag}>
