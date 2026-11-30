@@ -20,14 +20,14 @@ const fallbackTheme: AppTheme = (THEMES && THEMES[DEFAULT_THEME_ID]) || {
   displayName: 'Yellow',
   subtitle: 'Vibrant Amber',
   primary: '#FFB800',
-  primaryLight: '#FFCA3A',
-  primaryDark: '#D99B00',
-  cardBorder: 'rgba(255, 184, 0, 0.25)',
-  iconBg: 'rgba(255, 184, 0, 0.15)',
-  indicator: 'rgba(255, 184, 0, 0.35)',
-  ripple: 'rgba(255, 184, 0, 0.2)',
-  glow: 'rgba(255, 184, 0, 0.4)',
-  gradientColors: ['#000000', '#1a1300', '#261b00'],
+  primaryLight: '#FF6BA8',
+  primaryDark: '#D6005F',
+  cardBorder: 'rgba(255, 42, 133, 0.25)',
+  iconBg: 'rgba(255, 42, 133, 0.15)',
+  indicator: 'rgba(255, 42, 133, 0.35)',
+  ripple: 'rgba(255, 42, 133, 0.2)',
+  glow: 'rgba(255, 42, 133, 0.4)',
+  gradientColors: ['#050614', '#15092a', '#290b2e'],
 };
 
 const ThemeContext = createContext<ThemeContextType>({

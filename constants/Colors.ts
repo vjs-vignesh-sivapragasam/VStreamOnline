@@ -1,4 +1,4 @@
-export type ThemeId = 'yellow' | 'orange' | 'purple' | 'blue' | 'green' | 'red' | 'white' | 'accent';
+export type ThemeId = 'streamplay' | 'yellow' | 'orange' | 'purple' | 'blue' | 'green' | 'red' | 'white' | 'accent';
 
 export interface AppTheme {
   id: ThemeId;
@@ -17,6 +17,21 @@ export interface AppTheme {
 }
 
 export const THEMES: Record<ThemeId, AppTheme> = {
+  streamplay: {
+    id: 'streamplay',
+    name: 'StreamPlay',
+    displayName: 'StreamPlay Neon',
+    subtitle: 'Logo Neon Sunset Gradient',
+    primary: '#FF2A85',
+    primaryLight: '#FF6BA8',
+    primaryDark: '#D6005F',
+    cardBorder: 'rgba(255, 42, 133, 0.28)',
+    iconBg: 'rgba(255, 42, 133, 0.16)',
+    indicator: 'rgba(255, 42, 133, 0.38)',
+    ripple: 'rgba(255, 42, 133, 0.22)',
+    glow: 'rgba(255, 42, 133, 0.5)',
+    gradientColors: ['#050614', '#15092a', '#290b2e'],
+  },
   purple: {
     id: 'purple',
     name: 'Purple',
@@ -139,7 +154,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
   },
 };
 
-export const DEFAULT_THEME_ID: ThemeId = 'yellow';
+export const DEFAULT_THEME_ID: ThemeId = 'streamplay';
 
 export function getTheme(id?: string | null): AppTheme {
   if (id && id in THEMES) {
@@ -152,15 +167,15 @@ export default {
   light: {
     text: '#000',
     background: '#fff',
-    tint: THEMES.yellow.primary,
+    tint: THEMES.streamplay.primary,
     tabIconDefault: '#ccc',
-    tabIconSelected: THEMES.yellow.primary,
+    tabIconSelected: THEMES.streamplay.primary,
   },
   dark: {
     text: '#fff',
     background: '#000',
-    tint: THEMES.yellow.primary,
+    tint: THEMES.streamplay.primary,
     tabIconDefault: '#ccc',
-    tabIconSelected: THEMES.yellow.primary,
+    tabIconSelected: THEMES.streamplay.primary,
   },
 };
