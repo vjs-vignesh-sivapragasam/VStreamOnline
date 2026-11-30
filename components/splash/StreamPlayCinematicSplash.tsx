@@ -163,9 +163,9 @@ export const StreamPlayCinematicSplash: React.FC<StreamPlayCinematicSplashProps>
   const flareOpacity = useRef(new Animated.Value(0)).current;
 
   // 2. 3D Glowing Icon Animation
-  const iconScale = useRef(new Animated.Value(0.7)).current;
+  const iconScale = useRef(new Animated.Value(0.85)).current;
   const iconOpacity = useRef(new Animated.Value(0)).current;
-  const iconTranslateY = useRef(new Animated.Value(24)).current;
+  const iconTranslateY = useRef(new Animated.Value(0)).current;
   const iconGlowScale = useRef(new Animated.Value(0.8)).current;
   const iconGlowOpacity = useRef(new Animated.Value(0)).current;
 
@@ -391,7 +391,10 @@ export const StreamPlayCinematicSplash: React.FC<StreamPlayCinematicSplashProps>
   return (
     <Animated.View style={[styles.container, { opacity: masterFade }]}>
       {/* Tap anywhere to skip immediately */}
-      <Pressable style={StyleSheet.absoluteFill} onPress={finishSplash}>
+      <Pressable
+        style={[StyleSheet.absoluteFill, styles.pressableCentered]}
+        onPress={finishSplash}
+      >
         {/* 1. Deep Midnight Cosmic Background */}
         <LinearGradient
           colors={['#04050d', '#070817', '#0a0b1f']}
@@ -553,8 +556,13 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#060714',
     zIndex: 999999,
+  },
+  pressableCentered: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    width: '100%',
+    height: '100%',
   },
   auroraContainer: {
     position: 'absolute',
@@ -562,6 +570,7 @@ const styles = StyleSheet.create({
     height: SCREEN_WIDTH * 1.3,
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'center',
   },
   radialAurora: {
     width: '100%',
@@ -574,6 +583,7 @@ const styles = StyleSheet.create({
     height: 3,
     justifyContent: 'center',
     alignItems: 'center',
+    alignSelf: 'center',
   },
   streakLine: {
     width: '100%',
@@ -581,8 +591,11 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   stage: {
+    width: LOGO_SIZE,
+    height: LOGO_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   backlightHalo: {
     position: 'absolute',
@@ -600,7 +613,7 @@ const styles = StyleSheet.create({
   emblemContainer: {
     width: LOGO_SIZE,
     height: LOGO_SIZE,
-    borderRadius: 36,
+    borderRadius: Math.round(LOGO_SIZE * 0.22),
     overflow: 'hidden',
     shadowColor: '#e0287e',
     shadowOffset: { width: 0, height: 12 },
@@ -619,7 +632,9 @@ const styles = StyleSheet.create({
     width: 60,
   },
   taglineWrap: {
-    marginTop: 22,
+    position: 'absolute',
+    top: LOGO_SIZE + 20,
+    alignSelf: 'center',
     paddingHorizontal: 16,
     paddingVertical: 6,
     borderRadius: 20,
