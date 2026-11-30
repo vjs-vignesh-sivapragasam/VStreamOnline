@@ -235,7 +235,7 @@ export default function PosterCarousel({
     }, [filter]);
 
     useEffect(() => {
-        const sub = Dimensions.addEventListener('change', ({ window }) => {
+        const sub = Dimensions.addEventListener('change', ({ window }: { window: any }) => {
             setDimensions({
                 width: window.width,
                 height: window.height,
