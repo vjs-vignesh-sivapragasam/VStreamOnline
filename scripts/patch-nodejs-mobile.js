@@ -68,6 +68,7 @@ if (fs.existsSync(androidGradlePath)) {
     changed = true;
   }
 
+
   if (changed) {
     fs.writeFileSync(androidGradlePath, content, 'utf8');
     console.log('✅ Patched nodejs-mobile-react-native android build.gradle');
@@ -120,7 +121,7 @@ if (fs.existsSync(rnNodeJsModulePath)) {
       !content.includes('Failed to load nodejs-mobile native libraries')) {
     content = content.replace(
       /static\s*\{\s*System\.loadLibrary\("nodejs-mobile-react-native-native-lib"\);\s*System\.loadLibrary\("node"\);\s*\}/,
-      `static {\n    try {\n      System.loadLibrary("nodejs-mobile-react-native-native-lib");\n      System.loadLibrary("node");\n      Log.i(TAG, "Successfully loaded nodejs-mobile native libraries");\n    } catch (Throwable t) {\n      Log.e(TAG, "Failed to load nodejs-mobile native libraries: " + t.getMessage(), t);\n    }\n  }`
+      `static {\n    try {\n      System.loadLibrary("nodejs-mobile-react-native-native-lib");\n      System.loadLibrary("node");\n      Log.i(TAG, "Successfully loaded nodejs-mobile native libraries");\n    } catch (Throwable t) {\n      lastNativeError = "loadLibrary: " + t.getMessage();\n      Log.e(TAG, "Failed to load nodejs-mobile native libraries: " + t.getMessage(), t);\n    }\n  }`
     );
     changed = true;
   }
@@ -142,7 +143,7 @@ if (fs.existsSync(rnNodeJsModulePath)) {
     );
     content = content.replace(
       'redirectOutputToLogcat\n          );\n        }',
-      'redirectOutputToLogcat\n            );\n          } catch (Throwable t) {\n            Log.e(TAG, "Failed to start node project thread: " + t.getMessage(), t);\n          }\n        }'
+      'redirectOutputToLogcat\n            );\n          } catch (Throwable t) {\n            lastNativeError = "startThread: " + t.getMessage();\n            Log.e(TAG, "Failed to start node project thread: " + t.getMessage(), t);\n          }\n        }'
     );
     changed = true;
   }
@@ -152,6 +153,19 @@ if (fs.existsSync(rnNodeJsModulePath)) {
     content = content.replace(
       'reactContext\n      .getJSModule(RCTNativeAppEventEmitter.class)\n      .emit(eventName, params);',
       'try {\n      reactContext.getJSModule(RCTNativeAppEventEmitter.class).emit(eventName, params);\n    } catch (Throwable t) {\n      Log.e(TAG, "Failed to emit event to JS: " + t.getMessage(), t);\n    }'
+    );
+    changed = true;
+  }
+
+  // 5. Expose lastNativeError to JS for on-device diagnostics
+  if (!content.includes("lastNativeError")) {
+    content = content.replace(
+      'private static final String TAG = "NODEJS-RN";',
+      'private static final String TAG = "NODEJS-RN";\n  private static volatile String lastNativeError = null;'
+    );
+    content = content.replace(
+      '@Override\n  public String getName() {',
+      '@ReactMethod(isBlockingSynchronousMethod = true)\n  public String getNativeError() {\n    return lastNativeError;\n  }\n\n  @Override\n  public String getName() {'
     );
     changed = true;
   }

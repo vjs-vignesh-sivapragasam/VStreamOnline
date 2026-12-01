@@ -22,6 +22,7 @@ let rnBridge = null;
 try {
   rnBridge = require('rn-bridge');
   console.log('[NODEJS-MOBILE] rn-bridge initialized');
+  try { rnBridge.channel.send('wrapper:rn-bridge-ok'); } catch {}
 } catch (e) {
   // Ignored when running on desktop via `npm run server`
 }
@@ -51,6 +52,14 @@ try {
   process.env.CASTING_DISABLED = '1';
   os.tmpdir = () => tmpDir;
   os.homedir = () => appDataDir;
+  const origNetworkInterfaces = os.networkInterfaces;
+  os.networkInterfaces = function () {
+    try {
+      return origNetworkInterfaces.call(os);
+    } catch (e) {
+      return {};
+    }
+  };
 
   if (rnBridge) {
     try {
@@ -138,6 +147,8 @@ try {
   console.log('[NODEJS-MOBILE] Loading embedded server.js...');
   require('./server.js');
   console.log('[NODEJS-MOBILE] server.js initialized successfully');
+  try { if (rnBridge && rnBridge.channel) rnBridge.channel.send('wrapper:server-loaded'); } catch {}
 } catch (e) {
   console.warn('[NODEJS-MOBILE] Could not start server.js:', e);
+  try { if (rnBridge && rnBridge.channel) rnBridge.channel.send('wrapper:server-err:' + (e && e.message ? e.message : String(e))); } catch {}
 }

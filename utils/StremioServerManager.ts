@@ -1,3 +1,4 @@
+import { Paths, Directory, File } from 'expo-file-system';
 import { AppState, AppStateStatus, NativeModules, Platform } from 'react-native';
 import { getDevHostIp } from '@/clients/stremio';
 
@@ -72,6 +73,13 @@ export function startEmbeddedNodeServer(): boolean {
 
     console.log('[StremioServerManager] 3. Requiring nodejs-mobile-react-native module...');
     const nodejs = require('nodejs-mobile-react-native');
+    try {
+      if (nodejs?.channel?.addListener) {
+        nodejs.channel.addListener('message', (msg: any) => {
+          lastServerDiag = String(msg);
+        });
+      }
+    } catch {}
     console.log('[StremioServerManager] 4. Calling nodejs.start("wrapper.js")...');
     nodejs.start('wrapper.js');
     isServerStarted = true;
@@ -121,5 +129,20 @@ export function setupServerLifecycleListener(): void {
 }
 
 export function getEmbeddedServerDiagnostic(): string {
-  return lastServerDiag;
+  try {
+    const { RNNodeJsMobile } = NativeModules;
+    if (RNNodeJsMobile && typeof RNNodeJsMobile.getNativeError === 'function') {
+      const nativeErr = RNNodeJsMobile.getNativeError();
+      if (nativeErr) return `native: ${nativeErr}`;
+    }
+  } catch {}
+  try {
+    const hasProjDir = new Directory(Paths.document, 'nodejs-project').exists;
+    const hasWrapper = new File(Paths.document, 'nodejs-project', 'wrapper.js').exists;
+    const hasServer = new File(Paths.document, 'nodejs-project', 'server.js').exists;
+    const hasDataDir = new Directory(Paths.document, 'stremio-data').exists;
+    return `${lastServerDiag} | proj:${hasProjDir} wrap:${hasWrapper} srv:${hasServer} data:${hasDataDir}`;
+  } catch (e: any) {
+    return `${lastServerDiag} | fsErr:${e?.message || e}`;
+  }
 }
