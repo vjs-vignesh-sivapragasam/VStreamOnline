@@ -35398,7 +35398,7 @@
         createDebug;
     };
 }, function(module, exports, __webpack_require__) {
-    const EventEmitter = __webpack_require__(5), bridge = "android" !== process.platform || process.env.UNITY_ENV ? null : process._linkedBinding("android_bridge"), events = {}, eventEmitter = new EventEmitter;
+    const EventEmitter = __webpack_require__(5), bridge = "android" !== process.platform || process.env.UNITY_ENV ? null : null, events = {}, eventEmitter = new EventEmitter;
     module.exports = {
         dispatch: (event, data) => {
             null !== bridge && bridge.dispatch(event, JSON.stringify(data));
