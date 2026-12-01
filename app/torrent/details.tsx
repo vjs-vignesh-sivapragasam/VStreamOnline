@@ -350,7 +350,7 @@ const TorrentDetails = () => {
   const { height, width } = useWindowDimensions();
   const isPortrait = height > width;
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<any>(null);
+  const scrollRef = useRef<ScrollView | null>(null);
   const { theme } = useTheme();
 
   // ── TMDB State ──
@@ -530,7 +530,8 @@ const TorrentDetails = () => {
           if (isMounted) setIsLoadingVariants(false);
         });
     } else {
-      setItems(rawParsed);
+      const playableParsed = rawParsed.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
+      setItems(playableParsed);
       setIsLoadingVariants(false);
     }
 
@@ -548,54 +549,79 @@ const TorrentDetails = () => {
       (groupid?.startsWith('tt') ? groupid : null) ||
       tmdbData?.imdbId;
 
-    if (!mediaId) return;
+    if (!mediaId || type === 'series') return;
 
-    addonService
-      .fetchStreamsForMedia(type || 'movie', mediaId)
-      .then((streams) => {
-        if (!isMounted || !streams || streams.length === 0) return;
+    setIsLoadingVariants(true);
+    (async () => {
+      try {
+        if (addonService.getInstalledAddons().length === 0) {
+          await addonService.installAddon('https://torrentio.strem.fun/manifest.json', true).catch(() => {});
+        }
+        const streams = await addonService.fetchStreamsForMedia(type || 'movie', mediaId);
+        if (!isMounted) return;
 
-        const converted: TorrentItem[] = streams.map((st, idx) => {
-          const streamName = st.name ? `[${st.name.replace(/\n/g, ' ')}] ` : '';
-          const displayTitle = st.title
-            ? `${streamName}${st.title.replace(/\n/g, ' • ')}`
-            : (st.name || 'Stream');
-          const trackers = [
-            ...(st.sources || []).filter((s: string) => s.startsWith('tracker:')).map((s: string) => s.replace(/^tracker:/, '')),
-            ...DEFAULT_TRACKERS,
-          ];
-          const trackerParams = trackers.map((t) => `tr=${encodeURIComponent(t)}`).join('&');
-          const magnetUrl = st.infoHash
-            ? `magnet:?xt=urn:btih:${st.infoHash}&${trackerParams}`
-            : (st.url || '');
-          const item: any = {
-            name: displayTitle,
-            year: paramYear || null,
-            language: 'Multi',
-            groupid: `addon-${st.addonName || 'stream'}`,
-            guid: `addon-${mediaId}-${idx}-${st.infoHash || st.url || idx}`,
-            poster: poster || null,
-            title: displayTitle,
-            magnetUrl,
-            infoHash: st.infoHash || '',
-            publishDate: publishDate || '',
-            url: st.url,
-            fileIdx: (st.fileIdx !== undefined && st.fileIdx >= 0) ? st.fileIdx : 0,
-          };
-          return item as TorrentItem;
-        });
+        if (streams && streams.length > 0) {
+          const converted: TorrentItem[] = streams.map((st, idx) => {
+            const streamName = st.name ? `[${st.name.replace(/\n/g, ' ')}] ` : '';
+            const displayTitle = st.title
+              ? `${streamName}${st.title.replace(/\n/g, ' • ')}`
+              : (st.name || 'Stream');
+            const trackers = [
+              ...(st.sources || []).filter((s: string) => s.startsWith('tracker:')).map((s: string) => s.replace(/^tracker:/, '')),
+              ...DEFAULT_TRACKERS,
+            ];
+            const trackerParams = trackers.map((t) => `tr=${encodeURIComponent(t)}`).join('&');
+            const magnetUrl = st.infoHash
+              ? `magnet:?xt=urn:btih:${st.infoHash}&${trackerParams}`
+              : (st.url || '');
+            const item: any = {
+              name: displayTitle,
+              year: paramYear || null,
+              language: 'Multi',
+              groupid: `addon-${st.addonName || 'stream'}`,
+              guid: `addon-${mediaId}-${idx}-${st.infoHash || st.url || idx}`,
+              poster: poster || null,
+              title: displayTitle,
+              magnetUrl,
+              infoHash: st.infoHash || '',
+              publishDate: publishDate || '',
+              url: st.url,
+              fileIdx: (st.fileIdx !== undefined && st.fileIdx >= 0) ? st.fileIdx : 0,
+            };
+            return item as TorrentItem;
+          });
 
-        setItems((prev) => {
-          // Filter out dummy/placeholder items that have no streamable hash or link
-          const realPrev = prev.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
-          const existingHashes = new Set(realPrev.map((i) => i.infoHash).filter(Boolean));
-          const newItems = converted.filter((c) => !c.infoHash || !existingHashes.has(c.infoHash));
-          return [...realPrev, ...newItems];
-        });
-      })
-      .catch((e) => {
+          setItems((prev) => {
+            const realPrev = prev.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
+            const existingHashes = new Set(realPrev.map((i) => i.infoHash).filter(Boolean));
+            const newItems = converted.filter((c) => !c.infoHash || !existingHashes.has(c.infoHash));
+            return [...realPrev, ...newItems];
+          });
+          return;
+        }
+
+        const fallbackTitle = getMovieSearchTitle(title);
+        if (fallbackTitle) {
+          const groups = await searchTamilMV(fallbackTitle, 'all').catch(() => []);
+          if (!isMounted || !groups || groups.length === 0) return;
+          for (const grp of groups.slice(0, 3)) {
+            const bestCandidate = grp.items.find((i) => i.groupid?.startsWith('http')) || grp.items[0];
+            const topic = bestCandidate?.groupid || bestCandidate?.guid;
+            if (topic && topic.startsWith('http')) {
+              const res = await fetchTamilMVTopicMagnets(topic).catch(() => ({ items: [] as TorrentItem[] }));
+              if (isMounted && res.items.length > 0) {
+                setItems(res.items);
+                return;
+              }
+            }
+          }
+        }
+      } catch (e) {
         console.warn('[TorrentDetails] Failed to fetch addon streams:', e);
-      });
+      } finally {
+        if (isMounted) setIsLoadingVariants(false);
+      }
+    })();
 
     return () => {
       isMounted = false;
@@ -803,9 +829,10 @@ const TorrentDetails = () => {
       return;
     }
 
-    if (allItems.length > 0) {
+    const playableItems = allItems.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
+    if (playableItems.length > 0) {
       const targetLang = preselectedLang || 'Tamil';
-      const best = pickLowestQualityItem(allItems, targetLang, title);
+      const best = pickLowestQualityItem(playableItems, targetLang, title);
       if (best) {
         handleStream(best);
         return;
@@ -1229,30 +1256,6 @@ const TorrentDetails = () => {
               <Ionicons name="globe-outline" size={21} color="#ffffff" />
             </TouchableOpacity>
           ) : null}
-
-          {/* Circular My List Button (top right in front of poster image) */}
-          <TouchableOpacity
-            style={[
-              styles.bookmarkButton,
-              inMyList && {
-                backgroundColor: theme.primary + '33',
-                borderWidth: 1,
-                borderColor: theme.primary,
-              },
-              { top: Math.max(insets.top + 6, 20) },
-            ]}
-            onPress={handleToggleMyList}
-            activeOpacity={0.7}
-            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-            accessibilityRole="button"
-            accessibilityLabel={inMyList ? 'Remove from My List' : 'Add to My List'}
-          >
-            <Ionicons
-              name={inMyList ? 'bookmark' : 'bookmark-outline'}
-              size={22}
-              color={inMyList ? theme.primary : '#ffffff'}
-            />
-          </TouchableOpacity>
         </View>
 
         {/* ── Movie Title (Centered & Bold) ── */}
@@ -1331,13 +1334,26 @@ const TorrentDetails = () => {
 
         {/* ── Action Row (Trailer on Left, Centered Play, Download on Right) ── */}
         <View style={styles.actionRowContainer}>
-          {/* Left: Circular Trailer Button */}
+          {/* Left: Circular My List Button */}
           <TouchableOpacity
-            style={styles.circularActionBtn}
-            onPress={handleTrailerPress}
+            style={[
+              styles.circularActionBtn,
+              inMyList && {
+                backgroundColor: theme.primary + '25',
+                borderColor: theme.primary,
+                borderWidth: 1,
+              },
+            ]}
+            onPress={handleToggleMyList}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={inMyList ? 'Remove from My List' : 'Add to My List'}
           >
-            <Ionicons name="film-outline" size={22} color="#ffffff" />
+            <Ionicons
+              name={inMyList ? 'bookmark' : 'bookmark-outline'}
+              size={22}
+              color={inMyList ? theme.primary : '#ffffff'}
+            />
           </TouchableOpacity>
 
           {/* Center: Play Pill Button */}
@@ -2068,7 +2084,7 @@ const styles = StyleSheet.create({
   },
   webPageButton: {
     position: 'absolute',
-    right: 68,
+    right: 16,
     width: 44,
     height: 44,
     borderRadius: 22,
