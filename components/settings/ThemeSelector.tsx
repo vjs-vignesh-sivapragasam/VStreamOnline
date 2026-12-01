@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Pressable, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemeId, AppTheme, DEFAULT_THEME_ID } from '@/constants/Colors';
 import { useRouter } from 'expo-router';
@@ -123,26 +124,47 @@ export const ThemeSelector: React.FC<ThemeSelectorProps> = ({
                   },
                 ]}
               >
-                <View
-                  style={[
-                    styles.swatchInnerCircle,
-                    {
-                      backgroundColor: t.primary,
-                      shadowColor: isSelected ? t.primary : '#000',
-                      shadowOpacity: isSelected ? 0.5 : 0.2,
-                      shadowRadius: isSelected ? 8 : 2,
-                      elevation: isSelected ? 5 : 2,
-                    },
-                  ]}
-                >
-                  {isSelected && (
-                    <Ionicons
-                      name="checkmark"
-                      size={17}
-                      color={t.id === 'white' ? '#000000' : '#FFFFFF'}
-                    />
-                  )}
-                </View>
+                {t.accentGradient ? (
+                  <LinearGradient
+                    colors={t.accentGradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={[
+                      styles.swatchInnerCircle,
+                      {
+                        shadowColor: isSelected ? t.primary : '#000',
+                        shadowOpacity: isSelected ? 0.55 : 0.2,
+                        shadowRadius: isSelected ? 8 : 2,
+                        elevation: isSelected ? 5 : 2,
+                      },
+                    ]}
+                  >
+                    {isSelected && (
+                      <Ionicons name="checkmark" size={17} color="#FFFFFF" />
+                    )}
+                  </LinearGradient>
+                ) : (
+                  <View
+                    style={[
+                      styles.swatchInnerCircle,
+                      {
+                        backgroundColor: t.primary,
+                        shadowColor: isSelected ? t.primary : '#000',
+                        shadowOpacity: isSelected ? 0.5 : 0.2,
+                        shadowRadius: isSelected ? 8 : 2,
+                        elevation: isSelected ? 5 : 2,
+                      },
+                    ]}
+                  >
+                    {isSelected && (
+                      <Ionicons
+                        name="checkmark"
+                        size={17}
+                        color={t.id === 'white' ? '#000000' : '#FFFFFF'}
+                      />
+                    )}
+                  </View>
+                )}
               </View>
 
               {/* Theme Label */}

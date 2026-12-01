@@ -7,13 +7,12 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   View as RNView,
+  Platform,
 } from 'react-native';
 import { Text, View } from './Themed';
 import { router } from 'expo-router';
-import { SvgXml } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { isHapticsSupported } from '@/utils/platform';
-import { DefaultPosterImgXml } from '@/utils/Svg';
 import { Ionicons } from '@expo/vector-icons';
 import { TorrentItem, GroupedItem, Language, Category } from '@/hooks/useTamilMv';
 import { tmdbService } from '@/services/TmdbService';
@@ -92,7 +91,7 @@ function schedulePersistGlobalPosterCache() {
 class PosterFetchQueue {
   private queue: (() => Promise<void>)[] = [];
   private activeCount = 0;
-  private maxConcurrent = 10;
+  private maxConcurrent = 4;
 
   enqueue(fn: () => Promise<void>) {
     this.queue.push(fn);
@@ -232,7 +231,7 @@ const PosterItem = React.memo(({
               { width: posterWidth, height: posterHeight, justifyContent: 'center', alignItems: 'center' },
             ]}
           >
-            <SvgXml xml={DefaultPosterImgXml} />
+            <Ionicons name="film-outline" size={32} color="#3A3A44" />
           </View>
         )}
 
@@ -352,6 +351,29 @@ const PosterList = ({
     });
   }, [title, language, category, onSeeAll]);
 
+  const renderPosterItem = useCallback(
+    ({ item }: { item: PosterItemData }) => (
+      <PosterItem
+        item={item}
+        posterWidth={posterWidth}
+        posterHeight={posterHeight}
+        spacing={spacing}
+        showTitle={showTitle}
+        showYear={showYear}
+      />
+    ),
+    [posterWidth, posterHeight, spacing, showTitle, showYear]
+  );
+
+  const getItemLayout = useCallback(
+    (_: any, index: number) => ({
+      length: posterWidth + spacing,
+      offset: (posterWidth + spacing) * index,
+      index,
+    }),
+    [posterWidth, spacing]
+  );
+
   if (loading) {
     return (
       <RNView style={styles.container}>
@@ -395,22 +417,15 @@ const PosterList = ({
       <FlatList
         data={data}
         horizontal
-        renderItem={({ item }) => (
-          <PosterItem
-            item={item}
-            posterWidth={posterWidth}
-            posterHeight={posterHeight}
-            spacing={spacing}
-            showTitle={showTitle}
-            showYear={showYear}
-          />
-        )}
+        renderItem={renderPosterItem}
+        getItemLayout={getItemLayout}
         keyExtractor={(item, index) => `${item.guid}-${index}`}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingRight: 4 }}
         initialNumToRender={postersPerScreen}
         maxToRenderPerBatch={postersPerScreen}
         windowSize={3}
+        removeClippedSubviews={Platform.OS === 'android'}
       />
     </RNView>
   );
@@ -503,4 +518,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default PosterList;
+export default React.memo(PosterList);

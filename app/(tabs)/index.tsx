@@ -1,14 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import React, { useState, useCallback, useEffect } from 'react';
-import { startEmbeddedNodeServer } from '@/utils/StremioServerManager';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import {
-  ScrollView,
   StyleSheet,
   View,
   FlatList,
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { StatusBar, Text } from '@/components/Themed';
 import PosterList from '@/components/PosterList';
@@ -46,39 +45,6 @@ const LANGUAGE_FILTERS: FilterItem[] = [
   { key: 'kannada', label: 'Kannada', icon: 'language-outline' },
 ];
 
-// ─── Lazy section wrapper ─────────────────────────────────────────────────────
-
-const LazySection = ({
-  section,
-  index,
-  language,
-  onSeeAll,
-}: {
-  section: CatalogSection;
-  index: number;
-  language: Language;
-  onSeeAll: (category: Category, title: string, language: Language) => void;
-}) => {
-  const [shouldLoad, setShouldLoad] = useState(index < 2);
-
-  return (
-    <View onLayout={() => { if (!shouldLoad) setShouldLoad(true); }}>
-      {shouldLoad ? (
-        <PosterList
-          groups={section.groups}
-          title={section.label}
-          type={section.type}
-          language={language}
-          category={section.category}
-          onSeeAll={onSeeAll}
-        />
-      ) : (
-        <View style={{ height: 220, marginBottom: 20 }} />
-      )}
-    </View>
-  );
-};
-
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
@@ -112,7 +78,7 @@ export default function HomeScreen() {
     loading: recentLoading,
     refresh: refreshRecent,
   } = useTamilMVRecentlyAdded(language);
-  const [refreshing, setRefreshing] = React.useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -121,73 +87,85 @@ export default function HomeScreen() {
     setTimeout(() => setRefreshing(false), 1500);
   }, [refresh, refreshRecent]);
 
-  useEffect(() => {
-    startEmbeddedNodeServer();
-  }, []);
-
-  const handleLanguageChange = async (newLanguage: Language) => {
+  const handleLanguageChange = useCallback(async (newLanguage: Language) => {
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     setLanguage(newLanguage);
-  };
+  }, []);
 
-  const handleCarouselItemPress = (item: any) => {
+  const handleCarouselItemPress = useCallback((item: any) => {
     router.push({
       pathname: '/torrent/details',
       params: {
-        guid:        item.guid,
-        groupid:     item.groupid,
-        title:       item.title,
-        magnetUrl:   item.magnetUrl,
-        infoHash:    item.infoHash,
-        poster:      item.posterUrl,
-        type:        item.type,
+        guid: item.guid,
+        groupid: item.groupid,
+        title: item.title,
+        magnetUrl: item.magnetUrl,
+        infoHash: item.infoHash,
+        poster: item.posterUrl,
+        type: item.type,
         publishDate: item.publishDate,
-        year:        item.year || (item.publishDate ? new Date(item.publishDate).getFullYear().toString() : undefined),
-        allItems:    JSON.stringify(item.allItems),
+        year:
+          item.year ||
+          (item.publishDate ? new Date(item.publishDate).getFullYear().toString() : undefined),
+        allItems: JSON.stringify(item.allItems),
       },
     });
-  };
+  }, []);
 
-  const handleBackToCatalog = () => {
+  const handleSeeAll = useCallback((cat: Category, catTitle: string, catLang: Language) => {
+    setActiveCategory({ category: cat, title: catTitle, language: catLang });
+  }, []);
+
+  const handleBackToCatalog = useCallback(() => {
     setActiveCategory(null);
     router.setParams({ category: '', title: '', language: '' });
-  };
+  }, []);
 
-  // ── Render Paginated Category Screen (Maintains bottom navigation bar!) ──
-  if (activeCategory) {
-    return (
-      <View style={styles.container}>
-        <StatusBar />
-        <BlurGradientBackground />
-        <PaginatedCategoryView
-          category={activeCategory.category}
-          title={activeCategory.title}
-          language={activeCategory.language}
-          onBack={handleBackToCatalog}
-        />
-      </View>
-    );
-  }
+  const recentSlice = useMemo(() => recentGroups.slice(0, 10), [recentGroups]);
 
-  return (
-    <View style={styles.container}>
-      <StatusBar />
-      <BlurGradientBackground />
-
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        key={language}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={handleRefresh}
-            tintColor={theme.primary}
-            colors={[theme.primary]}
+  const renderFilterItem = useCallback(
+    ({ item }: { item: FilterItem }) => {
+      const isSelected = language === item.key;
+      return (
+        <TouchableOpacity
+          style={[styles.filterButton, isSelected && styles.filterButtonActive]}
+          onPress={() => handleLanguageChange(item.key)}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name={item.icon as any}
+            size={18}
+            color={isSelected ? '#000000' : '#8E8E93'}
+            style={styles.filterIcon}
           />
-        }
-      >
+          <Text style={[styles.filterButtonText, isSelected && styles.filterButtonTextActive]}>
+            {item.label}
+          </Text>
+        </TouchableOpacity>
+      );
+    },
+    [language, handleLanguageChange]
+  );
+
+  const renderSectionItem = useCallback(
+    ({ item }: { item: CatalogSection }) => (
+      <PosterList
+        groups={item.groups}
+        title={item.label}
+        type={item.type}
+        language={language}
+        category={item.category}
+        onSeeAll={handleSeeAll}
+      />
+    ),
+    [language, handleSeeAll]
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View>
         <PosterCarousel
           filter={language}
           onItemPress={handleCarouselItemPress}
@@ -204,31 +182,7 @@ export default function HomeScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filterRow}
               keyExtractor={(item) => item.key}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.filterButton,
-                    language === item.key && styles.filterButtonActive,
-                  ]}
-                  onPress={() => handleLanguageChange(item.key)}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons
-                    name={item.icon as any}
-                    size={18}
-                    color={language === item.key ? '#000000' : '#8E8E93'}
-                    style={styles.filterIcon}
-                  />
-                  <Text
-                    style={[
-                      styles.filterButtonText,
-                      language === item.key && styles.filterButtonTextActive,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              )}
+              renderItem={renderFilterItem}
             />
           </View>
 
@@ -236,9 +190,7 @@ export default function HomeScreen() {
           {loading && (
             <View style={styles.loadingContainer}>
               <ActivityIndicator color={theme.primary} size="large" />
-              <Text style={styles.loadingText}>
-                Loading content…
-              </Text>
+              <Text style={styles.loadingText}>Loading content…</Text>
             </View>
           )}
 
@@ -253,36 +205,76 @@ export default function HomeScreen() {
           )}
 
           {/* Recently Added section (First 10 movies + See All button) */}
-          {recentGroups.length > 0 && (
+          {recentSlice.length > 0 && (
             <PosterList
-              groups={recentGroups.slice(0, 10)}
+              groups={recentSlice}
               title="Recently Added"
               type="movie"
               language={language}
               category="recentlyadded"
               loading={recentLoading}
-              onSeeAll={(cat, catTitle, catLang) => {
-                setActiveCategory({ category: cat, title: catTitle, language: catLang });
-              }}
+              onSeeAll={handleSeeAll}
             />
           )}
-
-          {/* Category sections */}
-          {sections.map((section, i) => (
-            <LazySection
-              key={`${language}-${section.category}`}
-              section={section}
-              index={i}
-              language={language}
-              onSeeAll={(cat, catTitle, catLang) => {
-                setActiveCategory({ category: cat, title: catTitle, language: catLang });
-              }}
-            />
-          ))}
         </View>
+      </View>
+    ),
+    [
+      language,
+      handleCarouselItemPress,
+      renderFilterItem,
+      loading,
+      theme.primary,
+      errors.length,
+      sections.length,
+      refresh,
+      recentSlice,
+      recentLoading,
+      handleSeeAll,
+    ]
+  );
 
-        <BottomSpacing space={100} />
-      </ScrollView>
+  // ── Render Paginated Category Screen (Maintains bottom navigation bar!) ──
+  if (activeCategory) {
+    return (
+      <View style={styles.container}>
+        <StatusBar />
+        <BlurGradientBackground colors={['#08080A', '#08080A']} />
+        <PaginatedCategoryView
+          category={activeCategory.category}
+          title={activeCategory.title}
+          language={activeCategory.language}
+          onBack={handleBackToCatalog}
+        />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <StatusBar />
+      <BlurGradientBackground colors={['#08080A', '#08080A']} />
+
+      <FlatList
+        data={sections}
+        renderItem={renderSectionItem}
+        keyExtractor={(item) => `${language}-${item.category}`}
+        ListHeaderComponent={listHeader}
+        ListFooterComponent={<BottomSpacing space={100} />}
+        showsVerticalScrollIndicator={false}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={theme.primary}
+            colors={[theme.primary]}
+          />
+        }
+      />
     </View>
   );
 }

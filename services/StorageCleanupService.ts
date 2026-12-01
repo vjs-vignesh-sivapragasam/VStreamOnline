@@ -147,7 +147,7 @@ class StorageCleanupService {
     ]);
   }
 
-  // Clear Everything (Deep Clean: all downloads, cache, and watchlists)
+  // Clear Everything (Deep Clean: all downloads and cache; preserves saved watchlists)
   async clearEverything(): Promise<{ freedBytes: number }> {
     const stats = await this.getStorageStats();
     const freedBytes = stats.totalStorageUsedBytes;
@@ -155,7 +155,6 @@ class StorageCleanupService {
     await Promise.all([
       this.clearAllDownloads(),
       this.clearCache(),
-      this.clearAllMyLists(),
     ]);
 
     return { freedBytes };

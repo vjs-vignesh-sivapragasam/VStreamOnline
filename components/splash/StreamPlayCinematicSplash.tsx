@@ -486,7 +486,7 @@ export const StreamPlayCinematicSplash: React.FC<StreamPlayCinematicSplashProps>
             <Image
               source={require('@/assets/images/streamplay_logo.png')}
               style={styles.emblemImage}
-              resizeMode="contain"
+              resizeMode="cover"
             />
 
             {/* Glossy Shimmer Light Sweep */}
@@ -624,6 +624,7 @@ const styles = StyleSheet.create({
   emblemImage: {
     width: '100%',
     height: '100%',
+    transform: [{ scale: 1.07 }],
   },
   shimmerWrap: {
     position: 'absolute',

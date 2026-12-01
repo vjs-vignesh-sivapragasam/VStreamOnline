@@ -14,6 +14,7 @@ export interface AppTheme {
   ripple: string;
   glow: string;
   gradientColors: [string, string, string];
+  accentGradient?: [string, string, string];
 }
 
 export const THEMES: Record<ThemeId, AppTheme> = {
@@ -30,7 +31,8 @@ export const THEMES: Record<ThemeId, AppTheme> = {
     indicator: 'rgba(255, 42, 133, 0.38)',
     ripple: 'rgba(255, 42, 133, 0.22)',
     glow: 'rgba(255, 42, 133, 0.5)',
-    gradientColors: ['#050614', '#15092a', '#290b2e'],
+    gradientColors: ['#09071A', '#1E0B38', '#330A2C'],
+    accentGradient: ['#FFB800', '#FF2A85', '#7B2CBF'],
   },
   purple: {
     id: 'purple',

@@ -131,64 +131,7 @@ export const StorageCleanupCard: React.FC<StorageCleanupCardProps> = ({ onStatsC
     );
   };
 
-  // 3. Clear Watchlists Action
-  const handleClearMyLists = () => {
-    const tmvCount = stats?.tamilmvMyListCount || 0;
-    const ytCount = stats?.youtubeMyListCount || 0;
-    if (!stats || (tmvCount === 0 && ytCount === 0)) {
-      Alert.alert('No Items', 'Your saved watchlists are already empty.');
-      return;
-    }
-
-    Alert.alert(
-      'Clear Watchlists',
-      'Select list to clear:',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        ...(tmvCount > 0
-          ? [
-              {
-                text: `TamilMV (${tmvCount})`,
-                onPress: async () => {
-                  await triggerHaptic();
-                  setActionInProgress('mylist');
-                  await storageCleanupService.clearTamilMVMyList();
-                  await loadStats();
-                  setActionInProgress(null);
-                },
-              },
-            ]
-          : []),
-        ...(ytCount > 0
-          ? [
-              {
-                text: `YouTube (${ytCount})`,
-                onPress: async () => {
-                  await triggerHaptic();
-                  setActionInProgress('mylist');
-                  await storageCleanupService.clearYouTubeMyList();
-                  await loadStats();
-                  setActionInProgress(null);
-                },
-              },
-            ]
-          : []),
-        {
-          text: 'Clear Both',
-          style: 'destructive',
-          onPress: async () => {
-            await triggerHaptic(Haptics.ImpactFeedbackStyle.Heavy);
-            setActionInProgress('mylist');
-            await storageCleanupService.clearAllMyLists();
-            await loadStats();
-            setActionInProgress(null);
-          },
-        },
-      ]
-    );
-  };
-
-  // 4. Reset Data Usage
+  // 3. Reset Data Usage
   const handleResetDataTracking = () => {
     Alert.alert(
       'Reset Data Usage',
@@ -210,11 +153,11 @@ export const StorageCleanupCard: React.FC<StorageCleanupCardProps> = ({ onStatsC
     );
   };
 
-  // 5. Deep Clean Everything
+  // 4. Deep Clean Everything
   const handleClearEverything = () => {
     Alert.alert(
       'Deep Clean App Storage',
-      'This will delete all downloads, cache, and watchlists. App data will be completely cleared.',
+      'This will delete all downloads and cache. Saved watchlists will remain intact.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -250,7 +193,6 @@ export const StorageCleanupCard: React.FC<StorageCleanupCardProps> = ({ onStatsC
   const cacheBarPct = totalUsedBytes > 0 ? Math.max(0, 100 - downloadBarPct) : 0;
 
   const totalDownloadItems = (stats?.tamilmvDownloadsCount || 0) + (stats?.youtubeDownloadsCount || 0);
-  const totalListItems = (stats?.tamilmvMyListCount || 0) + (stats?.youtubeMyListCount || 0);
 
   return (
     <View style={styles.container}>
@@ -376,33 +318,6 @@ export const StorageCleanupCard: React.FC<StorageCleanupCardProps> = ({ onStatsC
           </View>
           {actionInProgress === 'cache' ? (
             <ActivityIndicator size="small" color="#ff9f0a" />
-          ) : (
-            <View style={styles.actionPill}>
-              <Text style={styles.actionPillText}>Clear</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.listDivider} />
-
-        {/* Watchlists */}
-        <TouchableOpacity
-          style={styles.listItem}
-          onPress={handleClearMyLists}
-          disabled={actionInProgress !== null}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.itemIcon, { backgroundColor: '#af52de1C' }]}>
-            <Ionicons name="bookmark" size={18} color="#af52de" />
-          </View>
-          <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>Saved Watchlists</Text>
-            <Text style={styles.itemSub}>
-              {totalListItems > 0 ? `${totalListItems} saved items` : 'Empty'}
-            </Text>
-          </View>
-          {actionInProgress === 'mylist' ? (
-            <ActivityIndicator size="small" color="#af52de" />
           ) : (
             <View style={styles.actionPill}>
               <Text style={styles.actionPillText}>Clear</Text>
