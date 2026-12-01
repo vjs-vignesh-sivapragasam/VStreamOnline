@@ -158,7 +158,7 @@ if (fs.existsSync(rnNodeJsModulePath)) {
   }
 
   // 5. Expose lastNativeError to JS for on-device diagnostics
-  if (!content.includes("lastNativeError")) {
+  if (!content.includes("private static volatile String lastNativeError")) {
     content = content.replace(
       'private static final String TAG = "NODEJS-RN";',
       'private static final String TAG = "NODEJS-RN";\n  private static volatile String lastNativeError = null;'

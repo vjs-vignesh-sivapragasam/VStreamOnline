@@ -575,8 +575,8 @@ const SearchScreen = () => {
   const [recentPage, setRecentPage]               = useState(1);
   const [jumpModalVisible, setJumpModalVisible]   = useState(false);
   const [jumpTarget, setJumpTarget]               = useState<'search' | 'recent'>('search');
-  const searchScrollRef                           = useRef<ScrollView>(null);
-  const recentScrollRef                           = useRef<ScrollView>(null);
+  const searchScrollRef                           = useRef<any>(null);
+  const recentScrollRef                           = useRef<any>(null);
   const [showRecentlyAdded, setShowRecentlyAdded] = useState(false);
   const [recentlyAddedMovies, setRecentlyAddedMovies] = useState<GroupedItem[]>(() => {
     try {
