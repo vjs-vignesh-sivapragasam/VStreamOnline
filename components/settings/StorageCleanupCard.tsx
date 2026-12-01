@@ -416,33 +416,6 @@ export const StorageCleanupCard: React.FC<StorageCleanupCardProps> = ({ onStatsC
 
         <View style={styles.listDivider} />
 
-        {/* Watchlists */}
-        <TouchableOpacity
-          style={styles.listItem}
-          onPress={handleClearMyLists}
-          disabled={actionInProgress !== null}
-          activeOpacity={0.7}
-        >
-          <View style={[styles.itemIcon, { backgroundColor: '#af52de1C' }]}>
-            <Ionicons name="bookmark" size={18} color="#af52de" />
-          </View>
-          <View style={styles.itemContent}>
-            <Text style={styles.itemTitle}>Saved Watchlists</Text>
-            <Text style={styles.itemSub}>
-              {totalListItems > 0 ? `${totalListItems} saved items` : 'Empty'}
-            </Text>
-          </View>
-          {actionInProgress === 'mylist' ? (
-            <ActivityIndicator size="small" color="#af52de" />
-          ) : (
-            <View style={styles.actionPill}>
-              <Text style={styles.actionPillText}>Clear</Text>
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.listDivider} />
-
                 {/* YouTube Watch History */}
         <TouchableOpacity
           style={styles.listItem}

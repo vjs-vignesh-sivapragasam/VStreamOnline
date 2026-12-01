@@ -1256,30 +1256,6 @@ const TorrentDetails = () => {
               <Ionicons name="globe-outline" size={21} color="#ffffff" />
             </TouchableOpacity>
           ) : null}
-
-          {/* Circular My List Button (top right in front of poster image) */}
-          <TouchableOpacity
-            style={[
-              styles.bookmarkButton,
-              inMyList && {
-                backgroundColor: theme.primary + '33',
-                borderWidth: 1,
-                borderColor: theme.primary,
-              },
-              { top: Math.max(insets.top + 6, 20) },
-            ]}
-            onPress={handleToggleMyList}
-            activeOpacity={0.7}
-            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-            accessibilityRole="button"
-            accessibilityLabel={inMyList ? 'Remove from My List' : 'Add to My List'}
-          >
-            <Ionicons
-              name={inMyList ? 'bookmark' : 'bookmark-outline'}
-              size={22}
-              color={inMyList ? theme.primary : '#ffffff'}
-            />
-          </TouchableOpacity>
         </View>
 
         {/* ── Movie Title (Centered & Bold) ── */}
@@ -1358,13 +1334,26 @@ const TorrentDetails = () => {
 
         {/* ── Action Row (Trailer on Left, Centered Play, Download on Right) ── */}
         <View style={styles.actionRowContainer}>
-          {/* Left: Circular Trailer Button */}
+          {/* Left: Circular My List Button */}
           <TouchableOpacity
-            style={styles.circularActionBtn}
-            onPress={handleTrailerPress}
+            style={[
+              styles.circularActionBtn,
+              inMyList && {
+                backgroundColor: theme.primary + '25',
+                borderColor: theme.primary,
+                borderWidth: 1,
+              },
+            ]}
+            onPress={handleToggleMyList}
             activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={inMyList ? 'Remove from My List' : 'Add to My List'}
           >
-            <Ionicons name="film-outline" size={22} color="#ffffff" />
+            <Ionicons
+              name={inMyList ? 'bookmark' : 'bookmark-outline'}
+              size={22}
+              color={inMyList ? theme.primary : '#ffffff'}
+            />
           </TouchableOpacity>
 
           {/* Center: Play Pill Button */}
@@ -2095,7 +2084,7 @@ const styles = StyleSheet.create({
   },
   webPageButton: {
     position: 'absolute',
-    right: 68,
+    right: 16,
     width: 44,
     height: 44,
     borderRadius: 22,

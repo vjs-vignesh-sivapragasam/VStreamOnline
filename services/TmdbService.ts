@@ -714,23 +714,26 @@ class TmdbService {
   }
 
   /**
-   * Discover Netflix-only movies or TV series via TMDB watch provider ID 8.
+   * Discover movies or TV series for a specific TMDB watch provider ID (e.g. '8' for Netflix, '9|119' for Prime Video).
    */
-  public async discoverNetflixCatalog(
+  public async discoverProviderCatalog(
+    providerId: string,
     mediaType: 'movie' | 'tv',
     page = 1,
-    watchRegion = 'IN'
+    watchRegion = 'IN',
+    extraParams?: Record<string, string>
   ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
     const apiKey = this.getApiKey();
     try {
       const params = new URLSearchParams({
         api_key: apiKey,
-        with_watch_providers: '8',
+        with_watch_providers: providerId,
         watch_region: watchRegion,
         sort_by: 'popularity.desc',
         include_adult: 'false',
         language: 'en-US',
         page: String(page),
+        ...extraParams,
       });
       const url = `${TMDB_BASE_URL}/discover/${mediaType}?${params.toString()}`;
       const res = await fetch(url);
@@ -751,9 +754,20 @@ class TmdbService {
         totalPages: typeof data.total_pages === 'number' ? data.total_pages : 1,
       };
     } catch (e) {
-      console.warn('[TmdbService] Error discovering Netflix catalog:', e);
+      console.warn('[TmdbService] Error discovering provider catalog:', e);
       return { items: [], totalPages: 1 };
     }
+  }
+
+  /**
+   * Discover Netflix-only movies or TV series via TMDB watch provider ID 8.
+   */
+  public async discoverNetflixCatalog(
+    mediaType: 'movie' | 'tv',
+    page = 1,
+    watchRegion = 'IN'
+  ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
+    return this.discoverProviderCatalog('8', mediaType, page, watchRegion);
   }
 
   public async getTvSeasonEpisodes(tvId: number, seasonNumber: number): Promise<TmdbEpisode[]> {

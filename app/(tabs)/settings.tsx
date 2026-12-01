@@ -1,5 +1,13 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
-import { StyleSheet, Pressable, View, ScrollView, Modal, TouchableOpacity, Dimensions, Platform } from 'react-native';
+import React, { useState, useCallback } from 'react';
+import {
+  StyleSheet,
+  Pressable,
+  View,
+  ScrollView,
+  Modal,
+  TouchableOpacity,
+  Platform,
+} from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { StatusBar, Text } from '@/components/Themed';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -14,26 +22,88 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { ThemeSelector } from '@/components/settings/ThemeSelector';
 import { StorageCleanupCard } from '@/components/settings/StorageCleanupCard';
 import { dataConsumptionService, DataConsumptionStats } from '@/services/DataConsumptionService';
-import { storageCleanupService } from '@/services/StorageCleanupService';
 import { tamilMVNotificationService } from '@/services/TamilMVNotificationService';
-import { isScreenKeepAwakeEnabled, isBackgroundAudioKeepAliveEnabled } from '@/utils/StremioKeepAliveManager';
+import { isScreenKeepAwakeEnabled } from '@/utils/StremioKeepAliveManager';
 import { addonService } from '@/services/AddonService';
 
-const { width } = Dimensions.get('window');
+const PopupSheet: React.FC<{ children: React.ReactNode; style: any }> = ({ children, style }) => {
+  if (Platform.OS === 'ios') {
+    return (
+      <BlurView intensity={45} tint="dark" style={style}>
+        {children}
+      </BlurView>
+    );
+  }
+  return <View style={style}>{children}</View>;
+};
 
-interface SettingItemConfig {
+interface SettingItemProps {
   title: string;
-  route?: string;
   icon: keyof typeof Ionicons.glyphMap;
   iconColor?: string;
-  iconBg?: string;
-  subtitle?: string;
-  badgeText?: string;
-  badgeColor?: string;
-  onPress?: () => void;
+  valueText?: string;
+  valueColor?: string;
+  chevronColor?: string;
+  onPress: () => void;
 }
 
-export default function SettingsScreen() {
+const SettingItem: React.FC<SettingItemProps> = ({
+  title,
+  icon,
+  iconColor,
+  valueText,
+  valueColor,
+  chevronColor,
+  onPress,
+}) => {
+  const [isPressed, setIsPressed] = useState(false);
+
+  return (
+    <Pressable
+      style={[
+        styles.settingItem,
+        {
+          backgroundColor: isPressed ? 'rgba(255, 255, 255, 0.05)' : 'transparent',
+        },
+      ]}
+      onPress={onPress}
+      onPressIn={() => setIsPressed(true)}
+      onPressOut={() => setIsPressed(false)}
+    >
+      <View style={styles.leftContent}>
+        <Ionicons
+          name={icon}
+          size={21}
+          color={iconColor || 'rgba(255, 255, 255, 0.72)'}
+          style={styles.itemIcon}
+        />
+        <Text style={styles.settingText} numberOfLines={1}>
+          {title}
+        </Text>
+      </View>
+      <View style={styles.rightContent}>
+        {valueText ? (
+          <Text
+            style={[
+              styles.valueText,
+              { color: valueColor || 'rgba(255, 255, 255, 0.45)' },
+            ]}
+            numberOfLines={1}
+          >
+            {valueText}
+          </Text>
+        ) : null}
+        <MaterialIcons
+          name="chevron-right"
+          size={20}
+          color={chevronColor || 'rgba(255, 255, 255, 0.35)'}
+        />
+      </View>
+    </Pressable>
+  );
+};
+
+const SettingsScreen = () => {
   const router = useRouter();
   const appVersion = Constants.expoConfig?.version || '1.0.0';
   const { theme } = useTheme();
@@ -44,11 +114,9 @@ export default function SettingsScreen() {
   const [dataStats, setDataStats] = useState<DataConsumptionStats | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [screenKeepAwake, setScreenKeepAwake] = useState(true);
-  const [bgAudioKeepAlive, setBgAudioKeepAlive] = useState(false);
   const [addonsCount, setAddonsCount] = useState(() => addonService.getEnabledAddons().length);
 
-  // Fast, non-blocking stats loader
-  const loadDataStats = useCallback(async () => {
+  const loadDataStats = useCallback(async (force = false) => {
     try {
       const stats = await dataConsumptionService.getDataConsumptionStats();
       setDataStats(stats);
@@ -59,366 +127,142 @@ export default function SettingsScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      // 1. Fast synchronous updates (immediate UI response)
       setNotifEnabled(tamilMVNotificationService.isNotificationsEnabled());
       setScreenKeepAwake(isScreenKeepAwakeEnabled());
-      setBgAudioKeepAlive(isBackgroundAudioKeepAliveEnabled());
       setAddonsCount(addonService.getEnabledAddons().length);
-      loadDataStats();
+
+      // 2. Defer heavy I/O calculation until after tab transition completes
+      const timer = setTimeout(() => {
+        loadDataStats();
+      }, 100);
+
+      return () => clearTimeout(timer);
     }, [loadDataStats])
   );
 
-  const triggerHaptic = async (style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Light) => {
+  const triggerHaptic = async () => {
     if (await isHapticsSupported()) {
-      Haptics.impactAsync(style);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
   };
 
-  const navigateTo = async (route: string) => {
+  const handleBackPress = async () => {
     await triggerHaptic();
-    router.push(route as any);
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
   };
 
-  // ── Setting Item Component with Ultra-Smooth Press State ──
-  const SettingItem = ({
-    item,
-    isFirst = false,
-    isLast = false,
-  }: {
-    item: SettingItemConfig;
-    isFirst?: boolean;
-    isLast?: boolean;
-  }) => {
-    return (
-      <Pressable
-        style={({ pressed }) => [
-          styles.settingItem,
-          {
-            backgroundColor: pressed ? 'rgba(255, 255, 255, 0.08)' : 'rgba(25, 25, 28, 0.7)',
-            borderTopLeftRadius: isFirst ? 16 : 0,
-            borderTopRightRadius: isFirst ? 16 : 0,
-            borderBottomLeftRadius: isLast ? 16 : 0,
-            borderBottomRightRadius: isLast ? 16 : 0,
-          },
-        ]}
-        onPress={item.onPress ? item.onPress : () => item.route && navigateTo(item.route)}
-      >
-        <View style={styles.leftContent}>
-          <View
-            style={[
-              styles.iconContainer,
-              {
-                backgroundColor: item.iconBg || (item.iconColor ? item.iconColor + '18' : theme.iconBg || 'rgba(255,255,255,0.06)'),
-              },
-            ]}
-          >
-            <Ionicons name={item.icon} size={20} color={item.iconColor || theme.primary} />
-          </View>
-          <View style={styles.itemTextContainer}>
-            <Text style={styles.settingText}>{item.title}</Text>
-            {item.subtitle ? <Text style={styles.settingSubtitle} numberOfLines={1}>{item.subtitle}</Text> : null}
-          </View>
-        </View>
-
-        <View style={styles.rightContent}>
-          {item.badgeText ? (
-            <View
-              style={[
-                styles.menuBadge,
-                {
-                  backgroundColor: (item.badgeColor || theme.primary) + '1A',
-                  borderColor: (item.badgeColor || theme.primary) + '3A',
-                },
-              ]}
-            >
-              <View style={[styles.menuBadgeDot, { backgroundColor: item.badgeColor || theme.primary }]} />
-              <Text style={[styles.menuBadgeText, { color: item.badgeColor || theme.primary }]}>
-                {item.badgeText}
-              </Text>
-            </View>
-          ) : null}
-          <MaterialIcons name="chevron-right" size={20} color="#6E6E73" />
-        </View>
-
-        {!isLast && <View style={styles.separator} />}
-      </Pressable>
-    );
+  const onSettingsItemPress = async (route: string) => {
+    await triggerHaptic();
+    router.push({ pathname: route as any });
   };
-
-  // ── Sections Configuration ──
-  const streamingItems: SettingItemConfig[] = [
-    {
-      title: 'Streaming Engine',
-      subtitle: screenKeepAwake ? 'Port 11470 • Screen keep-awake active' : 'Port 11470 • Embedded Node.js engine',
-      route: '/settings/stremioserver',
-      icon: 'server-outline',
-      iconColor: '#30d158',
-      badgeText: 'Active',
-      badgeColor: '#30d158',
-    },
-    {
-      title: 'Stremio Addons',
-      subtitle: addonsCount > 0 ? `${addonsCount} active • Catalogs, torrent streams & community plugins` : 'Install Cinemeta, Torrentio & community plugins',
-      route: '/settings/addons',
-      icon: 'extension-puzzle-outline',
-      iconColor: '#ff2d55',
-      badgeText: addonsCount > 0 ? `${addonsCount} Active` : undefined,
-      badgeColor: '#ff2d55',
-    },
-    {
-      title: 'YouTube Preferences',
-      subtitle: 'Hero banner fit, player quality & watch history',
-      route: '/youtubeSettings',
-      icon: 'logo-youtube',
-      iconColor: '#FF0000',
-    },
-    {
-      title: 'Movie Mirrors & Alerts',
-      subtitle: notifEnabled ? 'Mirror domain active • Push alerts enabled' : 'Mirror domain & push notification alerts',
-      route: '/settings/tamilmv',
-      icon: 'globe-outline',
-      iconColor: '#0a84ff',
-      badgeText: notifEnabled ? 'Alerts On' : undefined,
-      badgeColor: '#30d158',
-    },
-  ];
-
-  const metadataItems: SettingItemConfig[] = [
-    {
-      title: 'The Movie Database (TMDB)',
-      subtitle: 'Posters, descriptions, ratings & API setup',
-      route: '/settings/tmdb',
-      icon: 'film-outline',
-      iconColor: '#01b4e4',
-    },
-    {
-      title: 'OpenSubtitles',
-      subtitle: 'Multi-language subtitle search & auto-fetch',
-      route: '/settings/opensubtitles',
-      icon: 'chatbox-ellipses-outline',
-      iconColor: '#ffd60a',
-    },
-  ];
-
-  const storageItems: SettingItemConfig[] = [
-    {
-      title: 'Storage & Data Manager',
-      subtitle: dataStats
-        ? `${dataStats.todayFormatted} today • ${dataStats.overallFormatted} all-time`
-        : 'Manage downloads, app cache & cleanup',
-      icon: 'pie-chart-outline',
-      iconColor: '#bf5af2',
-      badgeText: dataStats?.todayFormatted || undefined,
-      badgeColor: '#bf5af2',
-      onPress: () => {
-        triggerHaptic();
-        setStorageModalVisible(true);
-      },
-    },
-  ];
-
-  const appearanceItems: SettingItemConfig[] = [
-    {
-      title: 'Theme & Accent Color',
-      subtitle: `${theme.displayName || theme.name} theme active`,
-      icon: 'color-palette-outline',
-      iconColor: theme.primary,
-      badgeText: theme.displayName || theme.name,
-      badgeColor: theme.primary,
-      onPress: () => {
-        triggerHaptic();
-        setThemeModalVisible(true);
-      },
-    },
-  ];
-
-  const supportItems: SettingItemConfig[] = [
-    {
-      title: 'Buy Me a Coffee',
-      subtitle: 'Support VPLEX development via UPI (GPay / PhonePe)',
-      route: '/settings/coffee',
-      icon: 'cafe-outline',
-      iconColor: '#FF9F0A',
-      badgeText: 'Support ❤️',
-      badgeColor: '#FF9F0A',
-    },
-    {
-      title: 'About VPLEX',
-      subtitle: `v${appVersion} • Open source streaming player`,
-      route: '/settings/about',
-      icon: 'information-circle-outline',
-      iconColor: '#8E8E93',
-    },
-  ];
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={styles.container}>
       <StatusBar />
       <BlurGradientBackground />
+
+      {/* Top Navigation Bar */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          style={styles.backButton}
+          onPress={handleBackPress}
+          activeOpacity={0.75}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Settings</Text>
+        <View style={styles.topBarSpacer} />
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scrollViewContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* ── 1. Modern Header Title ──────────────────────────────── */}
-        <View style={styles.headerContainer}>
-          <View>
-            <Text style={styles.headerTitle}>Settings</Text>
-            <Text style={styles.headerSubtitle}>Preferences, streaming engine & storage</Text>
-          </View>
-          <View style={[styles.headerVersionPill, { borderColor: theme.primary + '33' }]}>
-            <View style={[styles.headerVersionDot, { backgroundColor: theme.primary }]} />
-            <Text style={[styles.headerVersionText, { color: theme.primary }]}>v{appVersion}</Text>
-          </View>
-        </View>
-
-        {/* ── 2. Quick Stat Tiles (Engine, Data & Theme) ───────────── */}
-        <View style={styles.quickStatsRow}>
-          {/* Tile 1: Streaming Server */}
-          <TouchableOpacity
-            style={styles.quickStatTile}
-            activeOpacity={0.7}
-            onPress={() => navigateTo('/settings/stremioserver')}
-          >
-            <View style={styles.statTileHeader}>
-              <View style={[styles.statTileIcon, { backgroundColor: '#30d1581A' }]}>
-                <Ionicons name="server" size={14} color="#30d158" />
-              </View>
-              <View style={styles.statLiveBadge}>
-                <View style={styles.statLiveDot} />
-                <Text style={styles.statLiveText}>Online</Text>
-              </View>
-            </View>
-            <Text style={styles.statTileValue}>Port 11470</Text>
-            <Text style={styles.statTileLabel}>Streaming Server</Text>
-          </TouchableOpacity>
-
-          {/* Tile 2: Today's Data (Zero-lag tap to Storage modal) */}
-          <TouchableOpacity
-            style={styles.quickStatTile}
-            activeOpacity={0.7}
-            onPress={() => {
-              triggerHaptic();
-              setStorageModalVisible(true);
-            }}
-          >
-            <View style={styles.statTileHeader}>
-              <View style={[styles.statTileIcon, { backgroundColor: '#bf5af21A' }]}>
-                <Ionicons name="cloud-download" size={14} color="#bf5af2" />
-              </View>
-              <Ionicons name="chevron-forward" size={12} color="#8E8E93" />
-            </View>
-            <Text style={styles.statTileValue} numberOfLines={1}>
-              {dataStats?.todayFormatted || '0 B'}
-            </Text>
-            <Text style={styles.statTileLabel}>Data Today</Text>
-          </TouchableOpacity>
-
-          {/* Tile 3: Active Theme */}
-          <TouchableOpacity
-            style={styles.quickStatTile}
-            activeOpacity={0.7}
-            onPress={() => {
-              triggerHaptic();
+        {/* Primary Settings Card */}
+        <View style={styles.settingsGroup}>
+          <SettingItem
+            title="Theme Selection"
+            icon="color-palette-outline"
+            valueText={theme.displayName || theme.name}
+            onPress={async () => {
+              await triggerHaptic();
               setThemeModalVisible(true);
             }}
-          >
-            <View style={styles.statTileHeader}>
-              <View style={[styles.statTileIcon, { backgroundColor: theme.primary + '1A' }]}>
-                <Ionicons name="color-palette" size={14} color={theme.primary} />
-              </View>
-              <View style={[styles.themeSwatchSmall, { backgroundColor: theme.primary }]} />
-            </View>
-            <Text style={[styles.statTileValue, { color: theme.primaryLight || theme.primary }]} numberOfLines={1}>
-              {theme.displayName || theme.name}
-            </Text>
-            <Text style={styles.statTileLabel}>Accent Theme</Text>
-          </TouchableOpacity>
+          />
+          <SettingItem
+            title="Storage & Data Saver"
+            icon="pie-chart-outline"
+            valueText={dataStats ? dataStats.todayFormatted : undefined}
+            onPress={async () => {
+              await triggerHaptic();
+              setStorageModalVisible(true);
+            }}
+          />
+          <SettingItem
+            title="Connection & Alerts"
+            icon="globe-outline"
+            valueText={notifEnabled ? 'Alerts On' : undefined}
+            valueColor="#30d158"
+            onPress={() => onSettingsItemPress('/settings/tamilmv')}
+          />
+          <SettingItem
+            title="Streaming Server"
+            icon="server-outline"
+            valueText={screenKeepAwake ? 'Active' : undefined}
+            valueColor="#30d158"
+            onPress={() => onSettingsItemPress('/settings/stremioserver')}
+          />
+          <SettingItem
+            title="Stremio Addons"
+            icon="extension-puzzle-outline"
+            valueText={addonsCount > 0 ? `${addonsCount} Active` : undefined}
+            onPress={() => onSettingsItemPress('/settings/addons')}
+          />
+          <SettingItem
+            title="OpenSubtitles"
+            icon="chatbox-ellipses-outline"
+            onPress={() => onSettingsItemPress('/settings/opensubtitles')}
+          />
+          <SettingItem
+            title="TMDB Metadata"
+            icon="film-outline"
+            onPress={() => onSettingsItemPress('/settings/tmdb')}
+          />
         </View>
 
-        {/* ── 3. Streaming & Playback Section ─────────────────────── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>STREAMING & PLAYBACK</Text>
-          <View style={styles.settingsGroup}>
-            {streamingItems.map((item, index) => (
-              <SettingItem
-                key={item.title}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === streamingItems.length - 1}
-              />
-            ))}
-          </View>
+        {/* Highlighted Support Card */}
+        <View style={styles.settingsGroup}>
+          <SettingItem
+            title="Buy Me a Coffee"
+            icon="cafe"
+            iconColor="#FF9F0A"
+            valueText="Support"
+            valueColor="#FF9F0A"
+            chevronColor="#FF9F0A"
+            onPress={() => onSettingsItemPress('/settings/coffee')}
+          />
         </View>
 
-        {/* ── 4. Storage & Performance (Zero Lag) ──────────────────── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>STORAGE & DATA</Text>
-          <View style={styles.settingsGroup}>
-            {storageItems.map((item, index) => (
-              <SettingItem
-                key={item.title}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === storageItems.length - 1}
-              />
-            ))}
-          </View>
+        {/* System & About Card */}
+        <View style={styles.settingsGroup}>
+          <SettingItem
+            title="About Us"
+            icon="information-circle-outline"
+            valueText={`v${appVersion}`}
+            onPress={() => onSettingsItemPress('/settings/about')}
+          />
         </View>
 
-        {/* ── 5. Metadata & Subtitles Section ─────────────────────── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>METADATA & SUBTITLES</Text>
-          <View style={styles.settingsGroup}>
-            {metadataItems.map((item, index) => (
-              <SettingItem
-                key={item.title}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === metadataItems.length - 1}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* ── 6. Appearance & Customization Section ────────────────── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>APPEARANCE</Text>
-          <View style={styles.settingsGroup}>
-            {appearanceItems.map((item, index) => (
-              <SettingItem
-                key={item.title}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === appearanceItems.length - 1}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* ── 7. Support & About Section ──────────────────────────── */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>SUPPORT & ABOUT</Text>
-          <View style={styles.settingsGroup}>
-            {supportItems.map((item, index) => (
-              <SettingItem
-                key={item.title}
-                item={item}
-                isFirst={index === 0}
-                isLast={index === supportItems.length - 1}
-              />
-            ))}
-          </View>
-        </View>
-
-        {/* ── 8. Watermark Brand Footer ───────────────────────────── */}
-        <View style={styles.versionContainer}>
-          <Ionicons name="sparkles" size={14} color={theme.primary} style={{ opacity: 0.8 }} />
-          <Text style={styles.versionText}>VPLEX Stream • Version {appVersion}</Text>
-        </View>
-
-        <BottomSpacing space={60} />
+        <BottomSpacing space={50} />
       </ScrollView>
 
-      {/* ── Theme Selection Popup Modal ────────────────────────────── */}
+      {/* Theme Selection Modal (Lazy Mounted) */}
       <Modal
         visible={themeModalVisible}
         transparent={true}
@@ -427,17 +271,14 @@ export default function SettingsScreen() {
       >
         <View style={styles.modalBackdrop}>
           <Pressable style={styles.modalDismissArea} onPress={() => setThemeModalVisible(false)} />
-          <BlurView intensity={50} tint="dark" style={styles.popupSheet}>
+          <PopupSheet style={styles.popupSheet}>
             <View style={styles.modalDragHandle} />
             <View style={styles.popupHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={[styles.popupIconBox, { backgroundColor: theme.primary + '20' }]}>
-                  <Ionicons name="color-palette" size={20} color={theme.primary} />
+              <View style={styles.popupHeaderTitleGroup}>
+                <View style={[styles.popupIconBox, { backgroundColor: theme.iconBg }]}>
+                  <Ionicons name="color-palette" size={18} color={theme.primary} />
                 </View>
-                <View>
-                  <Text style={styles.popupTitle}>Theme Selection</Text>
-                  <Text style={styles.popupSubtitle}>Personalize accent colors</Text>
-                </View>
+                <Text style={styles.popupTitle}>Theme Selection</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setThemeModalVisible(false)}
@@ -452,47 +293,34 @@ export default function SettingsScreen() {
               contentContainerStyle={styles.popupScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              <ThemeSelector showPreviewBar={false} showNavigationLink={true} />
+              {themeModalVisible && (
+                <ThemeSelector showPreviewBar={false} showNavigationLink={true} />
+              )}
             </ScrollView>
-          </BlurView>
+          </PopupSheet>
         </View>
       </Modal>
 
-      {/* ── Storage & Data Cleanup Popup Modal (Zero-Lag) ──────────── */}
+      {/* Storage & Data Cleanup Modal (Lazy Mounted) */}
       <Modal
         visible={storageModalVisible}
         transparent={true}
         animationType="slide"
-        onRequestClose={() => {
-          setStorageModalVisible(false);
-          loadDataStats();
-        }}
+        onRequestClose={() => setStorageModalVisible(false)}
       >
         <View style={styles.modalBackdrop}>
-          <Pressable
-            style={styles.modalDismissArea}
-            onPress={() => {
-              setStorageModalVisible(false);
-              loadDataStats();
-            }}
-          />
-          <BlurView intensity={50} tint="dark" style={styles.popupSheet}>
+          <Pressable style={styles.modalDismissArea} onPress={() => setStorageModalVisible(false)} />
+          <PopupSheet style={styles.popupSheet}>
             <View style={styles.modalDragHandle} />
             <View style={styles.popupHeader}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <View style={[styles.popupIconBox, { backgroundColor: '#bf5af220' }]}>
-                  <Ionicons name="pie-chart" size={20} color="#bf5af2" />
+              <View style={styles.popupHeaderTitleGroup}>
+                <View style={[styles.popupIconBox, { backgroundColor: theme.iconBg }]}>
+                  <Ionicons name="server-outline" size={18} color={theme.primary} />
                 </View>
-                <View>
-                  <Text style={styles.popupTitle}>Storage & Data Cleanup</Text>
-                  <Text style={styles.popupSubtitle}>Manage cache, history & downloads</Text>
-                </View>
+                <Text style={styles.popupTitle}>Storage & Data Cleanup</Text>
               </View>
               <TouchableOpacity
-                onPress={() => {
-                  setStorageModalVisible(false);
-                  loadDataStats();
-                }}
+                onPress={() => setStorageModalVisible(false)}
                 style={styles.popupCloseButton}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               >
@@ -504,303 +332,172 @@ export default function SettingsScreen() {
               contentContainerStyle={styles.popupScrollContent}
               showsVerticalScrollIndicator={false}
             >
-              <StorageCleanupCard onStatsChange={loadDataStats} />
+              {storageModalVisible && (
+                <StorageCleanupCard onStatsChange={() => loadDataStats()} />
+              )}
             </ScrollView>
-          </BlurView>
+          </PopupSheet>
         </View>
       </Modal>
     </SafeAreaView>
   );
-}
+};
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 16,
+    maxWidth: 780,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  backButton: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#13131A',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: -0.3,
+  },
+  topBarSpacer: {
+    width: 42,
+    height: 42,
+  },
   scrollViewContent: {
+    paddingTop: 4,
     paddingBottom: 40,
     maxWidth: 780,
     width: '100%',
     alignSelf: 'center',
   },
-  headerContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 8,
-    paddingBottom: 18,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  headerTitle: {
-    fontSize: 32,
-    fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: -0.5,
-  },
-  headerSubtitle: {
-    fontSize: 13,
-    color: '#8E8E93',
-    marginTop: 2,
-  },
-  headerVersionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderWidth: 1,
-    gap: 6,
-  },
-  headerVersionDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  headerVersionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.3,
-  },
 
-  // ── Quick Stat Tiles ──────────────────────────────────────────────
-  quickStatsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 16,
-    marginBottom: 26,
-    gap: 10,
-  },
-  quickStatTile: {
-    flex: 1,
-    backgroundColor: 'rgba(25, 25, 28, 0.75)',
-    borderRadius: 16,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  statTileHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  statTileIcon: {
-    width: 26,
-    height: 26,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  statLiveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(48, 209, 88, 0.15)',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 10,
-    gap: 4,
-  },
-  statLiveDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#30d158',
-  },
-  statLiveText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#30d158',
-  },
-  themeSwatchSmall: {
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    borderColor: '#ffffff',
-  },
-  statTileValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
-    letterSpacing: -0.2,
-    marginBottom: 2,
-  },
-  statTileLabel: {
-    fontSize: 11,
-    fontWeight: '500',
-    color: '#8E8E93',
-  },
-
-  // ── Sections & Grouped Rows ───────────────────────────────────────
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    color: '#8E8E93',
-    marginBottom: 8,
-    marginHorizontal: 20,
-    letterSpacing: 0.6,
-  },
+  /* Grouped Cards */
   settingsGroup: {
     marginHorizontal: 16,
-    overflow: 'hidden',
-    borderRadius: 16,
+    marginBottom: 16,
+    backgroundColor: '#13131A',
+    borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    paddingVertical: 6,
+    overflow: 'hidden',
   },
   settingItem: {
     flexDirection: 'row',
-    paddingVertical: 13,
-    paddingHorizontal: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 18,
     justifyContent: 'space-between',
     alignItems: 'center',
-    minHeight: 56,
-    position: 'relative',
+    minHeight: 54,
   },
   leftContent: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    gap: 14,
   },
-  iconContainer: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  itemTextContainer: {
-    flex: 1,
+  itemIcon: {
+    marginRight: 14,
   },
   settingText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#ffffff',
+    fontSize: 15.5,
+    fontWeight: '500',
+    color: '#FFFFFF',
     letterSpacing: -0.2,
-  },
-  settingSubtitle: {
-    fontSize: 12,
-    color: '#8E8E93',
-    marginTop: 2,
-    lineHeight: 16,
+    flexShrink: 1,
   },
   rightContent: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginLeft: 8,
+    marginLeft: 12,
   },
-  separator: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    left: 64,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  menuBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
-    borderWidth: 1,
-    gap: 5,
-  },
-  menuBadgeDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-  },
-  menuBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-
-  // ── Footer ────────────────────────────────────────────────────────
-  versionContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 18,
-    gap: 6,
-  },
-  versionText: {
-    fontSize: 12,
-    color: '#8E8E93',
+  valueText: {
+    fontSize: 14,
     fontWeight: '500',
+    letterSpacing: -0.1,
   },
 
-  // ── Modals / Bottom Sheets ────────────────────────────────────────
+  /* Bottom sheet popup styles */
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
     justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   modalDismissArea: {
     flex: 1,
   },
   popupSheet: {
-    maxHeight: '88%',
-    backgroundColor: 'rgba(18, 18, 22, 0.96)',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
-    overflow: 'hidden',
+    backgroundColor: 'rgba(18, 18, 24, 0.96)',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.12)',
+    paddingTop: 10,
+    paddingBottom: 36,
+    maxHeight: '85%',
   },
   modalDragHandle: {
-    width: 36,
+    width: 38,
     height: 4,
+    backgroundColor: 'rgba(255, 255, 255, 0.28)',
     borderRadius: 2,
-    backgroundColor: 'rgba(255, 255, 255, 0.25)',
     alignSelf: 'center',
-    marginTop: 10,
-    marginBottom: 6,
+    marginBottom: 12,
   },
   popupHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: 14,
+  },
+  popupHeaderTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   popupIconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   popupTitle: {
+    color: '#ffffff',
     fontSize: 17,
     fontWeight: '700',
-    color: '#ffffff',
-  },
-  popupSubtitle: {
-    fontSize: 12,
-    color: '#8E8E93',
-    marginTop: 1,
+    letterSpacing: -0.2,
   },
   popupCloseButton: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     justifyContent: 'center',
+    alignItems: 'center',
   },
   popupScroll: {
-    flexGrow: 0,
+    paddingHorizontal: 16,
   },
   popupScrollContent: {
-    padding: 16,
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
 });
+
+export default SettingsScreen;

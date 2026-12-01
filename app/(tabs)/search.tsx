@@ -32,6 +32,116 @@ import { useLocalSearchParams, router } from 'expo-router';
 import { SvgXml } from 'react-native-svg';
 import { DefaultPosterImgXml } from '@/utils/Svg';
 
+const NETFLIX_LOGO = require('@/assets/images/netflix-logo.png');
+const PRIME_LOGO = require('@/assets/images/prime-logo.png');
+
+interface OttPlatformConfig {
+  key: 'netflix' | 'prime' | 'disney' | 'appletv' | 'max' | 'hulu';
+  name: string;
+  providerId: string;
+  accentColor: string;
+  bgColor: string;
+  borderColor: string;
+  logoImage?: any;
+  svgXml?: string;
+}
+
+const DISNEY_SVG = `<svg viewBox="0 0 120 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M22 14C36 6 58 6 70 15" stroke="#53B8FF" stroke-width="3" stroke-linecap="round"/>
+  <text x="14" y="42" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="800" letter-spacing="0.5">Disney</text>
+  <path d="M96 24V40M88 32H104" stroke="#53B8FF" stroke-width="4" stroke-linecap="round"/>
+</svg>`;
+
+const APPLETV_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M35.5 16.5C36.6 15.2 37.3 13.4 37.1 11.6C35.5 11.7 33.6 12.7 32.5 14C31.5 15.2 30.6 17 30.9 18.8C32.6 18.9 34.4 17.8 35.5 16.5ZM37.2 19.3C34.7 19.2 32.6 20.7 31.4 20.7C30.2 20.7 28.4 19.4 26.4 19.4C23.8 19.4 21.4 20.9 20.1 23.2C17.4 27.9 19.4 34.9 22 38.7C23.3 40.6 24.8 42.7 26.8 42.6C28.7 42.5 29.5 41.4 31.8 41.4C34.1 41.4 34.8 42.6 36.8 42.6C38.9 42.6 40.2 40.7 41.5 38.8C43 36.6 43.6 34.5 43.6 34.4C43.5 34.3 39.5 32.8 39.5 28.2C39.5 24.3 42.7 22.4 42.8 22.3C41 19.6 38.2 19.3 37.2 19.3Z" fill="#FFFFFF"/>
+  <text x="50" y="36" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="700">tv+</text>
+</svg>`;
+
+const MAX_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="34" fill="#FFFFFF" font-family="sans-serif" font-size="30" font-weight="900" letter-spacing="1">max</text>
+</svg>`;
+
+const HULU_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="34" fill="#1CE783" font-family="sans-serif" font-size="30" font-weight="900" letter-spacing="0.5">hulu</text>
+</svg>`;
+
+const OTT_PLATFORMS: OttPlatformConfig[] = [
+  {
+    key: 'netflix',
+    name: 'Netflix',
+    providerId: '8',
+    accentColor: '#E50914',
+    bgColor: '#000000',
+    borderColor: 'rgba(229, 9, 20, 0.4)',
+    logoImage: NETFLIX_LOGO,
+  },
+  {
+    key: 'prime',
+    name: 'Prime Video',
+    providerId: '9|119',
+    accentColor: '#00A8E1',
+    bgColor: '#002642',
+    borderColor: 'rgba(0, 168, 225, 0.45)',
+    logoImage: PRIME_LOGO,
+  },
+  {
+    key: 'disney',
+    name: 'Disney+',
+    providerId: '337|122',
+    accentColor: '#53B8FF',
+    bgColor: '#081847',
+    borderColor: 'rgba(83, 184, 255, 0.35)',
+    svgXml: DISNEY_SVG,
+  },
+  {
+    key: 'appletv',
+    name: 'Apple TV+',
+    providerId: '350',
+    accentColor: '#FFFFFF',
+    bgColor: '#16161A',
+    borderColor: 'rgba(255, 255, 255, 0.2)',
+    svgXml: APPLETV_SVG,
+  },
+  {
+    key: 'max',
+    name: 'Max',
+    providerId: '1899|384',
+    accentColor: '#4D6BFF',
+    bgColor: '#090D36',
+    borderColor: 'rgba(77, 107, 255, 0.4)',
+    svgXml: MAX_SVG,
+  },
+  {
+    key: 'hulu',
+    name: 'Hulu',
+    providerId: '15',
+    accentColor: '#1CE783',
+    bgColor: '#081D14',
+    borderColor: 'rgba(28, 231, 131, 0.35)',
+    svgXml: HULU_SVG,
+  },
+];
+
+interface OttCategoryDef {
+  key: string;
+  title: string;
+  mediaType: 'movie' | 'tv';
+  regionOverride?: 'IN' | 'US';
+  extraParams?: Record<string, string>;
+}
+
+const OTT_CATEGORY_SECTIONS: OttCategoryDef[] = [
+  { key: 'trending-tv', title: 'Popular TV Shows', mediaType: 'tv' },
+  { key: 'trending-movies', title: 'Popular Movies', mediaType: 'movie' },
+  { key: 'us-tv', title: 'US TV Shows', mediaType: 'tv', regionOverride: 'US', extraParams: { with_original_language: 'en' } },
+  { key: 'hollywood', title: 'Hollywood Movies', mediaType: 'movie', regionOverride: 'US', extraParams: { with_original_language: 'en' } },
+  { key: 'indian', title: 'Indian Movies', mediaType: 'movie', regionOverride: 'IN', extraParams: { with_original_language: 'hi|ta|te|ml|kn' } },
+  { key: 'action', title: 'Action & Adventure', mediaType: 'movie', extraParams: { with_genres: '28,12' } },
+  { key: 'crime-tv', title: 'Crime & Mystery Series', mediaType: 'tv', extraParams: { with_genres: '80,9648' } },
+  { key: 'comedy', title: 'Comedy', mediaType: 'movie', extraParams: { with_genres: '35' } },
+  { key: 'anime', title: 'Animation & Anime', mediaType: 'tv', extraParams: { with_genres: '16' } },
+];
+
 // ─── Utility: Clean Movie Title ───────────────────────────────────────────────
 
 export type MovieCategoryKey =
@@ -493,14 +603,19 @@ const SearchScreen = () => {
   const [selectedCatalogIdx, setSelectedCatalogIdx] = useState(0);
   const [addonPage, setAddonPage]                   = useState(1);
 
-  // ── Netflix State ──
-  const [showNetflix, setShowNetflix]               = useState(false);
-  const [netflixType, setNetflixType]               = useState<'movie' | 'tv'>('tv');
-  const [netflixRegion, setNetflixRegion]           = useState<'IN' | 'US'>('IN');
-  const [netflixItems, setNetflixItems]             = useState<GroupedItem[]>([]);
-  const [isLoadingNetflix, setIsLoadingNetflix]     = useState(false);
-  const [netflixPage, setNetflixPage]               = useState(1);
-  const [netflixTotalPages, setNetflixTotalPages]   = useState(1);
+  // ── OTT Discover State ──
+  const [activeOtt, setActiveOtt]                   = useState<OttPlatformConfig | null>(null);
+  const [ottType, setOttType]                       = useState<'movie' | 'tv'>('tv');
+  const [ottRegion, setOttRegion]                   = useState<'IN' | 'US'>('IN');
+  const [ottItems, setOttItems]                     = useState<GroupedItem[]>([]);
+  const [isLoadingOtt, setIsLoadingOtt]             = useState(false);
+  const [ottPage, setOttPage]                       = useState(1);
+  const [ottTotalPages, setOttTotalPages]           = useState(1);
+  const [ottViewMode, setOttViewMode]               = useState<'categories' | 'grid'>('categories');
+  const [ottCategorySections, setOttCategorySections] = useState<{ def: OttCategoryDef; items: GroupedItem[] }[]>([]);
+  const [selectedOttCategory, setSelectedOttCategory] = useState<OttCategoryDef | null>(null);
+  const [isSearchOpen, setIsSearchOpen]             = useState(false);
+
 
   const searchTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -517,7 +632,7 @@ const SearchScreen = () => {
     }
     setShowRecentlyAdded(true);
     setShowAddons(false);
-    setShowNetflix(false);
+    setActiveOtt(null);
     setSelectedCategory('all');
     if (recentlyAddedMovies.length === 0) {
       setIsLoadingRecent(true);
@@ -537,7 +652,7 @@ const SearchScreen = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     setShowRecentlyAdded(false);
-    setShowNetflix(false);
+    setActiveOtt(null);
     setSelectedCategory('all');
   }, []);
 
@@ -583,7 +698,7 @@ const SearchScreen = () => {
     }
     setShowAddons(true);
     setShowRecentlyAdded(false);
-    setShowNetflix(false);
+    setActiveOtt(null);
     setSelectedCategory('all');
     setAddonPage(1);
     loadAddonCatalog(selectedCatalogIdx, 1);
@@ -594,7 +709,7 @@ const SearchScreen = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     setShowAddons(false);
-    setShowNetflix(false);
+    setActiveOtt(null);
   }, []);
 
   const handleCatalogSelect = useCallback(
@@ -614,99 +729,203 @@ const SearchScreen = () => {
     [loadAddonCatalog, selectedCatalogIdx]
   );
 
-  const loadNetflixCatalog = useCallback(
-    async (type: 'movie' | 'tv' = netflixType, page = 1, region: 'IN' | 'US' = netflixRegion) => {
-      setIsLoadingNetflix(true);
-      try {
-        const { items, totalPages } = await tmdbService.discoverNetflixCatalog(type, page, region);
-        const mapped: GroupedItem[] = items.map((item) => {
-          const itemType = type === 'tv' ? 'series' : 'movie';
-          const syntheticId = `tmdb-${type}-${item.id}`;
-          const torrentItem: TorrentItem = {
-            guid: syntheticId,
-            groupid: syntheticId,
-            title: item.title,
-            magnetUrl: '',
-            infoHash: '',
-            poster: item.posterUrl,
-            language: 'English',
-            name: item.title,
-            year: item.year,
-            publishDate: item.year ? `${item.year}-01-01` : '',
-          };
-          return {
-            guid: syntheticId,
-            groupid: syntheticId,
-            name: item.title,
-            year: item.year,
-            type: itemType,
-            items: [torrentItem],
-          } as GroupedItem;
-        });
-        setNetflixItems(mapped);
-        setNetflixTotalPages(Math.max(1, totalPages));
-      } catch (e) {
-        console.warn('[Search] Failed to load Netflix catalog:', e);
-        setNetflixItems([]);
-      } finally {
-        setIsLoadingNetflix(false);
-      }
-    },
-    [netflixType, netflixRegion]
+  const mapTmdbToGroupedItems = useCallback(
+    (items: { id: number; title: string; posterUrl: string | null; year: string }[], platformKey: string, type: 'movie' | 'tv'): GroupedItem[] =>
+      items.map((item) => {
+        const itemType = type === 'tv' ? 'series' : 'movie';
+        const syntheticId = `tmdb-${platformKey}-${type}-${item.id}`;
+        const torrentItem: TorrentItem = {
+          guid: syntheticId,
+          groupid: syntheticId,
+          title: item.title,
+          magnetUrl: '',
+          infoHash: '',
+          poster: item.posterUrl,
+          language: 'English',
+          name: item.title,
+          year: item.year,
+          publishDate: item.year ? `${item.year}-01-01` : '',
+        };
+        return {
+          guid: syntheticId,
+          groupid: syntheticId,
+          name: item.title,
+          year: item.year,
+          type: itemType,
+          items: [torrentItem],
+        } as GroupedItem;
+      }),
+    []
   );
 
-  const handleNetflixPress = useCallback(async () => {
-    if (await isHapticsSupported()) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    setShowNetflix(true);
-    setShowAddons(false);
-    setShowRecentlyAdded(false);
-    setSelectedCategory('all');
-    setNetflixPage(1);
-    loadNetflixCatalog(netflixType, 1, netflixRegion);
-  }, [loadNetflixCatalog, netflixType, netflixRegion]);
+  const loadOttCategories = useCallback(
+    async (platform: OttPlatformConfig, region: 'IN' | 'US' = ottRegion) => {
+      setIsLoadingOtt(true);
+      try {
+        const results = await Promise.all(
+          OTT_CATEGORY_SECTIONS.map(async (def) => {
+            const targetRegion = def.regionOverride || region;
+            const { items } = await tmdbService.discoverProviderCatalog(
+              platform.providerId,
+              def.mediaType,
+              1,
+              targetRegion,
+              def.extraParams
+            );
+            return {
+              def,
+              items: mapTmdbToGroupedItems(items, platform.key, def.mediaType),
+            };
+          })
+        );
+        setOttCategorySections(results.filter((sec) => sec.items.length > 0));
+      } catch (e) {
+        console.warn('[Search] Failed to load OTT categories:', e);
+        setOttCategorySections([]);
+      } finally {
+        setIsLoadingOtt(false);
+      }
+    },
+    [ottRegion, mapTmdbToGroupedItems]
+  );
 
-  const handleClearNetflix = useCallback(async () => {
+  const loadOttCatalog = useCallback(
+    async (
+      platform: OttPlatformConfig,
+      type: 'movie' | 'tv' = ottType,
+      page = 1,
+      region: 'IN' | 'US' = ottRegion,
+      categoryDef: OttCategoryDef | null = selectedOttCategory
+    ) => {
+      setIsLoadingOtt(true);
+      try {
+        const targetRegion = categoryDef?.regionOverride || region;
+        const { items, totalPages } = await tmdbService.discoverProviderCatalog(
+          platform.providerId,
+          type,
+          page,
+          targetRegion,
+          categoryDef?.extraParams
+        );
+        setOttItems(mapTmdbToGroupedItems(items, platform.key, type));
+        setOttTotalPages(Math.max(1, totalPages));
+      } catch (e) {
+        console.warn('[Search] Failed to load OTT catalog:', e);
+        setOttItems([]);
+      } finally {
+        setIsLoadingOtt(false);
+      }
+    },
+    [ottType, ottRegion, selectedOttCategory, mapTmdbToGroupedItems]
+  );
+
+  const handleOttPress = useCallback(
+    async (platform: OttPlatformConfig) => {
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      setActiveOtt(platform);
+      setShowAddons(false);
+      setShowRecentlyAdded(false);
+      setSelectedCategory('all');
+      setOttViewMode('categories');
+      setSelectedOttCategory(null);
+      setOttPage(1);
+      setOttItems([]);
+      setOttCategorySections([]);
+      loadOttCategories(platform, ottRegion);
+    },
+    [loadOttCategories, ottRegion]
+  );
+
+  const handleClearOtt = useCallback(async () => {
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    setShowNetflix(false);
+    setActiveOtt(null);
+    setSelectedOttCategory(null);
   }, []);
 
-  const handleNetflixTypeChange = useCallback(
+  const handleOttCategorySeeAll = useCallback(
+    async (def: OttCategoryDef) => {
+      if (!activeOtt) return;
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      setSelectedOttCategory(def);
+      setOttType(def.mediaType);
+      setOttViewMode('grid');
+      setOttPage(1);
+      loadOttCatalog(activeOtt, def.mediaType, 1, ottRegion, def);
+    },
+    [activeOtt, ottRegion, loadOttCatalog]
+  );
+
+  const handleOttAllCategoriesMode = useCallback(async () => {
+    if (!activeOtt) return;
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setOttViewMode('categories');
+    setSelectedOttCategory(null);
+    if (ottCategorySections.length === 0) {
+      loadOttCategories(activeOtt, ottRegion);
+    }
+  }, [activeOtt, ottCategorySections.length, ottRegion, loadOttCategories]);
+
+  const handleOttTypeChange = useCallback(
     async (newType: 'movie' | 'tv') => {
-      if (newType === netflixType) return;
+      if (!activeOtt) return;
       if (await isHapticsSupported()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-      setNetflixType(newType);
-      setNetflixPage(1);
-      loadNetflixCatalog(newType, 1, netflixRegion);
+      setSelectedOttCategory(null);
+      setOttViewMode('grid');
+      setOttType(newType);
+      setOttPage(1);
+      loadOttCatalog(activeOtt, newType, 1, ottRegion, null);
     },
-    [netflixType, netflixRegion, loadNetflixCatalog]
+    [activeOtt, ottRegion, loadOttCatalog]
   );
 
-  const handleNetflixRegionChange = useCallback(
+  const handleOttRegionChange = useCallback(
     async (newRegion: 'IN' | 'US') => {
-      if (newRegion === netflixRegion) return;
+      if (!activeOtt || newRegion === ottRegion) return;
       if (await isHapticsSupported()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
-      setNetflixRegion(newRegion);
-      setNetflixPage(1);
-      loadNetflixCatalog(netflixType, 1, newRegion);
+      setOttRegion(newRegion);
+      setOttPage(1);
+      if (ottViewMode === 'categories') {
+        loadOttCategories(activeOtt, newRegion);
+      } else {
+        loadOttCatalog(activeOtt, ottType, 1, newRegion, selectedOttCategory);
+      }
     },
-    [netflixType, netflixRegion, loadNetflixCatalog]
+    [activeOtt, ottRegion, ottViewMode, ottType, selectedOttCategory, loadOttCategories, loadOttCatalog]
   );
 
-  const handleNetflixPageChange = useCallback(
+  const handleOttPageChange = useCallback(
     (newPage: number) => {
-      setNetflixPage(newPage);
-      loadNetflixCatalog(netflixType, newPage, netflixRegion);
+      if (!activeOtt) return;
+      setOttPage(newPage);
+      loadOttCatalog(activeOtt, ottType, newPage, ottRegion, selectedOttCategory);
     },
-    [loadNetflixCatalog, netflixType, netflixRegion]
+    [activeOtt, loadOttCatalog, ottType, ottRegion, selectedOttCategory]
   );
+
+  const handleToggleSearch = useCallback(async () => {
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    if (isSearchOpen) {
+      setIsSearchOpen(false);
+      setQuery('');
+    } else {
+      setIsSearchOpen(true);
+
+    }
+  }, [isSearchOpen]);
 
   const handleRefreshRecent = useCallback(async () => {
     setIsLoadingRecent(true);
@@ -1064,37 +1283,61 @@ const SearchScreen = () => {
       {/* Header */}
       <View style={styles.headerContainer}>
         <View style={styles.headerRow}>
-          <Text style={styles.headerTitle}>Search</Text>
+          <View>
+            <Text style={styles.headerTitle}>Explore</Text>
+            <Text style={styles.headerSubtitle}>Streaming platforms, addons & releases</Text>
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.headerSearchBtn,
+              {
+                backgroundColor: isSearchOpen ? theme.primary : '#13131A',
+                borderColor: isSearchOpen ? theme.primary : (theme.cardBorder || 'rgba(255, 255, 255, 0.08)'),
+              },
+            ]}
+            onPress={handleToggleSearch}
+            activeOpacity={0.75}
+            accessibilityLabel={isSearchOpen ? 'Close search' : 'Open search'}
+          >
+            <Ionicons
+              name={isSearchOpen ? 'close' : 'search-outline'}
+              size={20}
+              color="#ffffff"
+            />
+          </TouchableOpacity>
         </View>
       </View>
 
-      {/* Search Input Section */}
-      <View style={styles.searchSection}>
-        <View style={styles.searchInputContainer}>
-          <View style={styles.searchIconContainer}>
-            <Ionicons name="search-outline" size={20} color="#6E6E73" />
+      {/* Expandable Search Input Section */}
+      {(isSearchOpen || query.trim().length > 0) && (
+        <View style={styles.searchSection}>
+          <View style={[styles.searchInputContainer, { borderColor: theme.indicator || theme.cardBorder || '#28282c' }]}>
+            <View style={styles.searchIconContainer}>
+              <Ionicons name="search-outline" size={20} color="#6E6E73" />
+            </View>
+            <TextInput
+              autoFocus={isSearchOpen}
+              style={styles.searchInput}
+              placeholder="Search movies, web series..."
+              placeholderTextColor="#6E6E73"
+              value={query}
+              onChangeText={setQuery}
+              returnKeyType="search"
+              submitBehavior="blurAndSubmit"
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {isSearchingLive && (
+              <ActivityIndicator size="small" color={theme.primary} style={{ marginRight: 6 }} />
+            )}
+            {query.length > 0 && (
+              <Pressable onPress={handleClearQuery} style={styles.clearButton} hitSlop={8}>
+                <Ionicons name="close-circle" size={20} color="#ff453a" />
+              </Pressable>
+            )}
           </View>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search movie title..."
-            placeholderTextColor="#6E6E73"
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="search"
-            submitBehavior="blurAndSubmit"
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-          {isSearchingLive && (
-            <ActivityIndicator size="small" color={theme.primary} style={{ marginRight: 6 }} />
-          )}
-          {query.length > 0 && (
-            <Pressable onPress={handleClearQuery} style={styles.clearButton} hitSlop={8}>
-              <Ionicons name="close-circle" size={20} color="#ff453a" />
-            </Pressable>
-          )}
         </View>
-      </View>
+      )}
 
       {/* Main Content Area */}
       {query.trim().length > 0 ? (
@@ -1558,8 +1801,8 @@ const SearchScreen = () => {
 
           <BottomSpacing space={60} />
         </ScrollView>
-      ) : showNetflix ? (
-        /* 3b. Dedicated Netflix Series & Movies View */
+      ) : activeOtt ? (
+        /* 3b. Dedicated OTT Platform Category Swimlanes & Grid View */
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={styles.contentContainer}
@@ -1567,26 +1810,38 @@ const SearchScreen = () => {
           keyboardShouldPersistTaps="handled"
           refreshControl={
             <RefreshControl
-              refreshing={isLoadingNetflix}
-              onRefresh={() => loadNetflixCatalog(netflixType, netflixPage, netflixRegion)}
-              tintColor="#E50914"
-              colors={['#E50914']}
+              refreshing={isLoadingOtt}
+              onRefresh={() =>
+                ottViewMode === 'categories'
+                  ? loadOttCategories(activeOtt, ottRegion)
+                  : loadOttCatalog(activeOtt, ottType, ottPage, ottRegion, selectedOttCategory)
+              }
+              tintColor={activeOtt.accentColor}
+              colors={[activeOtt.accentColor]}
             />
           }
         >
           <View style={styles.resultsGridSection}>
             <View style={styles.resultsHeaderRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <View style={styles.netflixBadgeIcon}>
-                  <Text style={styles.netflixBadgeLetter}>N</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+                <View style={[styles.ottHeaderLogoWrap, { backgroundColor: activeOtt.bgColor, borderColor: activeOtt.borderColor }]}>
+                  {activeOtt.logoImage ? (
+                    <Image source={activeOtt.logoImage} style={styles.ottHeaderLogoImg} resizeMode="contain" />
+                  ) : activeOtt.svgXml ? (
+                    <SvgXml xml={activeOtt.svgXml} width={28} height={18} />
+                  ) : null}
                 </View>
-                <Text style={styles.resultsCountText}>
-                  Netflix {netflixType === 'tv' ? 'Series' : 'Movies'} ({netflixItems.length} Titles)
+                <Text style={styles.resultsCountText} numberOfLines={1}>
+                  {ottViewMode === 'categories'
+                    ? activeOtt.name
+                    : selectedOttCategory
+                    ? `${activeOtt.name} • ${selectedOttCategory.title}`
+                    : `${activeOtt.name} ${ottType === 'tv' ? 'Series' : 'Movies'}`}
                 </Text>
               </View>
               <TouchableOpacity
                 style={styles.clearIconButton}
-                onPress={handleClearNetflix}
+                onPress={handleClearOtt}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
@@ -1595,39 +1850,82 @@ const SearchScreen = () => {
               </TouchableOpacity>
             </View>
 
-            {/* Series / Movies & Region Filter Pills */}
+            {/* Mode & Region Filter Pills */}
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.catalogPillsRow}
             >
+              <TouchableOpacity
+                style={[
+                  styles.catalogPill,
+                  ottViewMode === 'categories' && [
+                    styles.catalogPillActive,
+                    { backgroundColor: activeOtt.accentColor, borderColor: activeOtt.accentColor },
+                  ],
+                ]}
+                onPress={handleOttAllCategoriesMode}
+                activeOpacity={0.7}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <Ionicons
+                    name="albums-outline"
+                    size={14}
+                    color={
+                      ottViewMode === 'categories'
+                        ? activeOtt.key === 'hulu' || activeOtt.key === 'appletv'
+                          ? '#000000'
+                          : '#ffffff'
+                        : '#8E8E93'
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.catalogPillText,
+                      ottViewMode === 'categories' && [
+                        styles.catalogPillTextActive,
+                        (activeOtt.key === 'hulu' || activeOtt.key === 'appletv') && { color: '#000000' },
+                      ],
+                    ]}
+                  >
+                    Categories
+                  </Text>
+                </View>
+              </TouchableOpacity>
+
               {(
                 [
                   { key: 'tv', label: 'Series', icon: 'tv-outline' },
                   { key: 'movie', label: 'Movies', icon: 'film-outline' },
                 ] as const
               ).map((tab) => {
-                const isSelected = netflixType === tab.key;
+                const isSelected = ottViewMode === 'grid' && !selectedOttCategory && ottType === tab.key;
                 return (
                   <TouchableOpacity
                     key={tab.key}
                     style={[
                       styles.catalogPill,
-                      isSelected && [styles.catalogPillActive, { backgroundColor: '#E50914', borderColor: '#E50914' }],
+                      isSelected && [
+                        styles.catalogPillActive,
+                        { backgroundColor: activeOtt.accentColor, borderColor: activeOtt.accentColor },
+                      ],
                     ]}
-                    onPress={() => handleNetflixTypeChange(tab.key)}
+                    onPress={() => handleOttTypeChange(tab.key)}
                     activeOpacity={0.7}
                   >
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                       <Ionicons
                         name={tab.icon}
                         size={14}
-                        color={isSelected ? '#ffffff' : '#8E8E93'}
+                        color={isSelected ? (activeOtt.key === 'hulu' || activeOtt.key === 'appletv' ? '#000000' : '#ffffff') : '#8E8E93'}
                       />
                       <Text
                         style={[
                           styles.catalogPillText,
-                          isSelected && styles.catalogPillTextActive,
+                          isSelected && [
+                            styles.catalogPillTextActive,
+                            (activeOtt.key === 'hulu' || activeOtt.key === 'appletv') && { color: '#000000' },
+                          ],
                         ]}
                       >
                         {tab.label}
@@ -1638,7 +1936,7 @@ const SearchScreen = () => {
               })}
 
               {(['IN', 'US'] as const).map((reg) => {
-                const isSelected = netflixRegion === reg;
+                const isSelected = ottRegion === reg;
                 return (
                   <TouchableOpacity
                     key={reg}
@@ -1646,7 +1944,7 @@ const SearchScreen = () => {
                       styles.catalogPill,
                       isSelected && [styles.catalogPillActive, { backgroundColor: theme.primary }],
                     ]}
-                    onPress={() => handleNetflixRegionChange(reg)}
+                    onPress={() => handleOttRegionChange(reg)}
                     activeOpacity={0.7}
                   >
                     <Text
@@ -1662,25 +1960,113 @@ const SearchScreen = () => {
               })}
             </ScrollView>
 
-            {/* Loading / Grid / Empty View */}
-            {isLoadingNetflix && netflixItems.length === 0 ? (
+            {/* Content: Categories Swimlanes OR Paginated Grid */}
+            {ottViewMode === 'categories' ? (
+              isLoadingOtt && ottCategorySections.length === 0 ? (
+                <View style={styles.catalogLoadingContainer}>
+                  <View style={[styles.loadingPulseCircle, { backgroundColor: theme.iconBg, borderColor: activeOtt.borderColor }]}>
+                    <ActivityIndicator color={activeOtt.accentColor} size="large" />
+                  </View>
+                  <Text style={styles.catalogLoadingTitle}>Loading {activeOtt.name}</Text>
+                  <Text style={styles.catalogLoadingText}>
+                    Curating categories for {activeOtt.name}…
+                  </Text>
+                </View>
+              ) : ottCategorySections.length > 0 ? (
+                <View style={styles.swimlanesContainer}>
+                  {ottCategorySections.map((section) => (
+                    <View key={section.def.key} style={styles.swimlaneSection}>
+                      <TouchableOpacity
+                        style={styles.swimlaneHeaderRow}
+                        onPress={() => handleOttCategorySeeAll(section.def)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.swimlaneTitle}>{section.def.title}</Text>
+                        <Ionicons name="chevron-forward" size={18} color="#8E8E93" />
+                      </TouchableOpacity>
+
+                      <FlatList
+                        data={section.items}
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        keyExtractor={(item, idx) => `${section.def.key}-${item.name}-${idx}`}
+                        contentContainerStyle={styles.swimlaneListContent}
+                        renderItem={({ item }) => {
+                          const best = item.items[0];
+                          const posterUrl = best?.poster;
+                          return (
+                            <TouchableOpacity
+                              style={styles.swimlaneCard}
+                              onPress={() => handleCardPress(item)}
+                              activeOpacity={0.8}
+                            >
+                              <View style={styles.swimlanePosterWrap}>
+                                {posterUrl ? (
+                                  <Image
+                                    source={{ uri: posterUrl }}
+                                    style={styles.swimlanePosterImg}
+                                    resizeMode="cover"
+                                  />
+                                ) : (
+                                  <View style={styles.swimlanePosterFallback}>
+                                    <SvgXml xml={DefaultPosterImgXml} width={36} height={36} />
+                                  </View>
+                                )}
+                                <View style={[styles.swimlaneOttBadge, { backgroundColor: activeOtt.bgColor }]}>
+                                  {activeOtt.logoImage ? (
+                                    <Image source={activeOtt.logoImage} style={styles.swimlaneOttBadgeImg} resizeMode="contain" />
+                                  ) : (
+                                    <Text style={[styles.swimlaneOttBadgeText, { color: activeOtt.accentColor }]}>
+                                      {activeOtt.name.charAt(0)}
+                                    </Text>
+                                  )}
+                                </View>
+                              </View>
+                              <Text style={styles.swimlaneCardTitle} numberOfLines={2}>
+                                {item.name}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        }}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <View style={styles.emptyStateContainer}>
+                  <View style={styles.emptyStateIconContainer}>
+                    <Ionicons name="film-outline" color={activeOtt.accentColor} size={48} />
+                  </View>
+                  <Text style={styles.emptyStateTitle}>No {activeOtt.name} Titles Found</Text>
+                  <Text style={styles.emptyStateSubtitle}>
+                    Could not load {activeOtt.name} categories right now. Pull to refresh or retry.
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.retryButton, { backgroundColor: activeOtt.accentColor, borderColor: activeOtt.accentColor }]}
+                    onPress={() => loadOttCategories(activeOtt, ottRegion)}
+                  >
+                    <Text style={styles.retryButtonText}>Retry</Text>
+                  </TouchableOpacity>
+                </View>
+              )
+            ) : isLoadingOtt && ottItems.length === 0 ? (
               <View style={styles.catalogLoadingContainer}>
-                <View style={[styles.loadingPulseCircle, { backgroundColor: 'rgba(229, 9, 20, 0.12)', borderColor: 'rgba(229, 9, 20, 0.35)' }]}>
-                  <ActivityIndicator color="#E50914" size="large" />
+                <View style={[styles.loadingPulseCircle, { backgroundColor: theme.iconBg, borderColor: activeOtt.borderColor }]}>
+                  <ActivityIndicator color={activeOtt.accentColor} size="large" />
                 </View>
                 <Text style={styles.catalogLoadingTitle}>
-                  Loading Netflix {netflixType === 'tv' ? 'Series' : 'Movies'}
+                  Loading {activeOtt.name} {ottType === 'tv' ? 'Series' : 'Movies'}
                 </Text>
                 <Text style={styles.catalogLoadingText}>
-                  Fetching popular titles on Netflix ({netflixRegion})…
+                  Fetching popular titles on {activeOtt.name} ({ottRegion})…
                 </Text>
               </View>
-            ) : netflixItems.length > 0 ? (
+            ) : ottItems.length > 0 ? (
               <View>
                 <View style={styles.gridWrap}>
-                  {netflixItems.map((group, index) => (
+                  {ottItems.map((group, index) => (
                     <SearchMovieCard
-                      key={`netflix-${netflixType}-${group.items[0]?.groupid || group.name}-${index}`}
+                      key={`ott-${activeOtt.key}-${ottType}-${group.items[0]?.groupid || group.name}-${index}`}
                       group={group}
                       cardWidth={cardWidth}
                       posterHeight={posterHeight}
@@ -1695,10 +2081,10 @@ const SearchScreen = () => {
                     style={[
                       styles.addonPageButton,
                       { borderColor: theme.cardBorder, backgroundColor: theme.iconBg },
-                      netflixPage === 1 && { opacity: 0.4 },
+                      ottPage === 1 && { opacity: 0.4 },
                     ]}
-                    onPress={() => handleNetflixPageChange(Math.max(1, netflixPage - 1))}
-                    disabled={netflixPage === 1 || isLoadingNetflix}
+                    onPress={() => handleOttPageChange(Math.max(1, ottPage - 1))}
+                    disabled={ottPage === 1 || isLoadingOtt}
                     activeOpacity={0.7}
                   >
                     <Ionicons name="chevron-back" size={16} color="#ffffff" style={{ marginRight: 4 }} />
@@ -1706,17 +2092,17 @@ const SearchScreen = () => {
                   </TouchableOpacity>
 
                   <Text style={styles.addonPageIndicator}>
-                    Page {netflixPage} of {netflixTotalPages}
+                    Page {ottPage} of {ottTotalPages}
                   </Text>
 
                   <TouchableOpacity
                     style={[
                       styles.addonPageButton,
                       { borderColor: theme.cardBorder, backgroundColor: theme.iconBg },
-                      netflixPage >= netflixTotalPages && { opacity: 0.4 },
+                      ottPage >= ottTotalPages && { opacity: 0.4 },
                     ]}
-                    onPress={() => handleNetflixPageChange(netflixPage + 1)}
-                    disabled={netflixPage >= netflixTotalPages || isLoadingNetflix}
+                    onPress={() => handleOttPageChange(ottPage + 1)}
+                    disabled={ottPage >= ottTotalPages || isLoadingOtt}
                     activeOpacity={0.7}
                   >
                     <Text style={[styles.addonPageButtonText, { color: '#ffffff' }]}>Next</Text>
@@ -1727,15 +2113,15 @@ const SearchScreen = () => {
             ) : (
               <View style={styles.emptyStateContainer}>
                 <View style={styles.emptyStateIconContainer}>
-                  <Ionicons name="film-outline" color="#E50914" size={48} />
+                  <Ionicons name="film-outline" color={activeOtt.accentColor} size={48} />
                 </View>
-                <Text style={styles.emptyStateTitle}>No Netflix Titles Found</Text>
+                <Text style={styles.emptyStateTitle}>No {activeOtt.name} Titles Found</Text>
                 <Text style={styles.emptyStateSubtitle}>
-                  Could not load Netflix catalog right now. Pull to refresh or check your TMDB API key in Settings.
+                  Could not load {activeOtt.name} catalog for {ottRegion}. Try switching region or pull to refresh.
                 </Text>
                 <TouchableOpacity
-                  style={[styles.retryButton, { backgroundColor: '#E50914', borderColor: '#E50914' }]}
-                  onPress={() => loadNetflixCatalog(netflixType, netflixPage, netflixRegion)}
+                  style={[styles.retryButton, { backgroundColor: activeOtt.accentColor, borderColor: activeOtt.accentColor }]}
+                  onPress={() => loadOttCatalog(activeOtt, ottType, ottPage, ottRegion, selectedOttCategory)}
                 >
                   <Text style={styles.retryButtonText}>Retry</Text>
                 </TouchableOpacity>
@@ -1746,107 +2132,114 @@ const SearchScreen = () => {
           <BottomSpacing space={60} />
         </ScrollView>
       ) : (
-        /* 4. Idle / Initial State */
+        /* 4. Idle / Initial State: Discover more first, then Browse */
         <ScrollView
           showsVerticalScrollIndicator={false}
           style={styles.contentContainer}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={styles.exploreScrollContent}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.emptyStateContainer}>
-            <View style={styles.emptyStateIconContainer}>
-              <Ionicons name="film-outline" color={theme.primary} size={48} />
+          {/* 1. Discover More (Logo-Only OTT Grid) */}
+          <View style={styles.exploreSection}>
+            <View style={styles.exploreSectionHeader}>
+              <Text style={styles.exploreSectionTitle}>Discover more</Text>
             </View>
-            <Text style={styles.emptyStateTitle}>Discover Movies</Text>
-            <Text style={styles.emptyStateSubtitle}>
-              Search for any movie above, or browse recently added releases and Web view.
-            </Text>
-            <View style={styles.emptyStateActionsRow}>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.ottLogoRow}
+            >
+              {OTT_PLATFORMS.map((platform) => (
+                <TouchableOpacity
+                  key={platform.key}
+                  style={[
+                    styles.ottLogoTile,
+                    {
+                      backgroundColor: platform.bgColor,
+                      borderColor: platform.borderColor,
+                    },
+                  ]}
+                  onPress={() => handleOttPress(platform)}
+                  activeOpacity={0.8}
+                  accessibilityLabel={platform.name}
+                >
+                  {platform.logoImage ? (
+                    <Image
+                      source={platform.logoImage}
+                      style={styles.ottTileLogoImg}
+                      resizeMode="contain"
+                    />
+                  ) : platform.svgXml ? (
+                    <SvgXml xml={platform.svgXml} width={52} height={30} />
+                  ) : null}
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+
+          {/* 2. Browse (Grouped List Design) */}
+          <View style={styles.exploreSection}>
+            <View style={styles.exploreSectionHeader}>
+              <Text style={styles.exploreSectionTitle}>Browse</Text>
+            </View>
+
+            <View style={[styles.browseGroupCard, { borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.07)' }]}>
               <TouchableOpacity
-                style={[
-                  styles.loadRecentBtn,
-                  { backgroundColor: theme.primary },
-                  isLoadingRecent && { opacity: 0.8 },
-                ]}
+                style={[styles.browseRow, styles.browseRowDivider]}
                 onPress={handleRecentlyAddedPress}
-                activeOpacity={0.8}
+                activeOpacity={0.75}
                 disabled={isLoadingRecent}
               >
-                {isLoadingRecent ? (
-                  <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
-                ) : (
-                  <Ionicons name="time-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                )}
-                <Text style={styles.loadRecentBtnText}>
-                  {isLoadingRecent ? 'Loading recently added…' : 'Recently added'}
-                </Text>
+                <View style={[styles.browseIconBox, { backgroundColor: theme.primary }]}>
+                  {isLoadingRecent ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Ionicons name="time-outline" size={20} color="#ffffff" />
+                  )}
+                </View>
+                <View style={styles.browseTextWrap}>
+                  <Text style={styles.browseRowTitle}>Recently Added</Text>
+                  <Text style={styles.browseRowSubtitle}>
+                    {isLoadingRecent ? 'Loading latest releases…' : 'Latest movies & web series'}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[
-                  styles.webViewBtn,
-                  {
-                    backgroundColor: theme.iconBg,
-                    borderColor: theme.indicator || theme.cardBorder,
-                  },
-                ]}
+                style={[styles.browseRow, styles.browseRowDivider]}
                 onPress={handleOpenWebView}
-                activeOpacity={0.8}
+                activeOpacity={0.75}
               >
-                <Ionicons
-                  name="globe-outline"
-                  size={16}
-                  color={theme.primaryLight || theme.primary}
-                  style={{ marginRight: 6 }}
-                />
-                <Text style={styles.webViewBtnText}>Web view</Text>
+                <View style={[styles.browseIconBox, { backgroundColor: theme.iconBg }]}>
+                  <Ionicons name="globe-outline" size={20} color={theme.primaryLight || theme.primary} />
+                </View>
+                <View style={styles.browseTextWrap}>
+                  <Text style={styles.browseRowTitle}>Web View</Text>
+                  <Text style={styles.browseRowSubtitle}>Browse source website directly</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[
-                  styles.addonBtn,
-                  {
-                    backgroundColor: theme.iconBg,
-                    borderColor: theme.indicator || theme.cardBorder,
-                  },
-                ]}
+                style={styles.browseRow}
                 onPress={handleAddonsPress}
-                activeOpacity={0.8}
+                activeOpacity={0.75}
                 disabled={isLoadingAddons}
               >
-                {isLoadingAddons ? (
-                  <ActivityIndicator size="small" color={theme.primary} style={{ marginRight: 6 }} />
-                ) : (
-                  <Ionicons
-                    name="extension-puzzle-outline"
-                    size={16}
-                    color={theme.primaryLight || theme.primary}
-                    style={{ marginRight: 6 }}
-                  />
-                )}
-                <Text style={styles.addonBtnText}>Addons</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  styles.netflixBtn,
-                  {
-                    backgroundColor: 'rgba(229, 9, 20, 0.14)',
-                    borderColor: 'rgba(229, 9, 20, 0.5)',
-                  },
-                ]}
-                onPress={handleNetflixPress}
-                activeOpacity={0.8}
-                disabled={isLoadingNetflix}
-              >
-                {isLoadingNetflix ? (
-                  <ActivityIndicator size="small" color="#E50914" style={{ marginRight: 6 }} />
-                ) : (
-                  <View style={styles.netflixBtnIcon}>
-                    <Text style={styles.netflixBtnLetter}>N</Text>
-                  </View>
-                )}
-                <Text style={styles.netflixBtnText}>Netflix</Text>
+                <View style={[styles.browseIconBox, { backgroundColor: theme.iconBg }]}>
+                  {isLoadingAddons ? (
+                    <ActivityIndicator size="small" color={theme.primary} />
+                  ) : (
+                    <Ionicons name="extension-puzzle-outline" size={20} color={theme.primaryLight || theme.primary} />
+                  )}
+                </View>
+                <View style={styles.browseTextWrap}>
+                  <Text style={styles.browseRowTitle}>Addons</Text>
+                  <Text style={styles.browseRowSubtitle}>Stremio catalogs & community extensions</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
               </TouchableOpacity>
             </View>
           </View>
@@ -1879,6 +2272,284 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#ffffff',
     letterSpacing: -0.3,
+  },
+  headerSubtitle: {
+    fontSize: 13,
+    color: '#8E8E93',
+    marginTop: 2,
+    fontWeight: '500',
+  },
+  exploreScrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
+  },
+  exploreSection: {
+    marginBottom: 24,
+  },
+  exploreSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  exploreSectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  exploreSectionSubtitle: {
+    fontSize: 12,
+    color: '#8E8E93',
+    fontWeight: '600',
+  },
+  quickActionGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  quickActionCard: {
+    flex: 1,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    minHeight: 112,
+    justifyContent: 'space-between',
+  },
+  quickActionIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  quickActionTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+  },
+  quickActionDesc: {
+    fontSize: 11,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  netflixFeatureCard: {
+    backgroundColor: 'rgba(229, 9, 20, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 9, 20, 0.35)',
+    borderRadius: 18,
+    padding: 16,
+  },
+  netflixCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  netflixLogoBox: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#000000',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 9, 20, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginRight: 14,
+  },
+  netflixLogoImg: {
+    width: 36,
+    height: 36,
+  },
+  netflixHeaderLogo: {
+    width: 24,
+    height: 24,
+    borderRadius: 5,
+    marginRight: 8,
+  },
+  netflixCardTextCol: {
+    flex: 1,
+  },
+  netflixCardTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+  },
+  netflixCardSubtitle: {
+    fontSize: 12,
+    color: '#B8B8C2',
+    marginTop: 3,
+  },
+  netflixQuickPillsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 14,
+  },
+  netflixQuickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(229, 9, 20, 0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 9, 20, 0.5)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  netflixQuickPillText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  headerSearchBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ottHeaderLogoWrap: {
+    width: 34,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    overflow: 'hidden',
+  },
+  ottHeaderLogoImg: {
+    width: 24,
+    height: 18,
+  },
+  ottLogoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 4,
+  },
+  ottLogoTile: {
+    width: 78,
+    height: 54,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  ottTileLogoImg: {
+    width: 44,
+    height: 34,
+  },
+  browseGroupCard: {
+    backgroundColor: '#13131A',
+    borderRadius: 22,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  browseRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+  },
+  browseRowDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  browseIconBox: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  browseTextWrap: {
+    flex: 1,
+    marginRight: 8,
+  },
+  browseRowTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.2,
+  },
+  browseRowSubtitle: {
+    fontSize: 12,
+    color: '#8E8E93',
+    marginTop: 2,
+  },
+  swimlanesContainer: {
+    marginTop: 4,
+  },
+  swimlaneSection: {
+    marginBottom: 22,
+  },
+  swimlaneHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 10,
+  },
+  swimlaneTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ffffff',
+    letterSpacing: -0.3,
+  },
+  swimlaneListContent: {
+    gap: 10,
+    paddingRight: 8,
+  },
+  swimlaneCard: {
+    width: 114,
+  },
+  swimlanePosterWrap: {
+    width: 114,
+    height: 170,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#18181a',
+    position: 'relative',
+  },
+  swimlanePosterImg: {
+    width: '100%',
+    height: '100%',
+  },
+  swimlanePosterFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  swimlaneOttBadge: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  swimlaneOttBadgeImg: {
+    width: 14,
+    height: 14,
+  },
+  swimlaneOttBadgeText: {
+    fontSize: 11,
+    fontWeight: '900',
+  },
+  swimlaneCardTitle: {
+    color: '#e5e5ea',
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 6,
+    textAlign: 'center',
+    lineHeight: 15,
   },
   searchSection: {
     paddingHorizontal: 16,
