@@ -64,6 +64,7 @@
     },
     "plugins": [
       "./plugins/withKSPlayer",
+      "./plugins/withSceneDelegate",
       [
         "expo-notifications",
         {
@@ -125,6 +126,8 @@
       "policy": "appVersion"
     },
     "updates": {
+      "enabled": false,
+      "checkAutomatically": "NEVER",
       "url": "https://u.expo.dev/79c70d7a-9507-41fd-86a4-c935b292399d"
     }
   }
