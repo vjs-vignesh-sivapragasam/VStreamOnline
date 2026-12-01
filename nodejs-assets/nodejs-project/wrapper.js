@@ -142,6 +142,17 @@ http.createServer = function (requestListener) {
   });
 };
 
+// 7b. Shim Stremio's android_bridge linkedBinding so server.js does not crash inside nodejs-mobile on Android
+if (typeof process._linkedBinding === 'function') {
+  const origLinkedBinding = process._linkedBinding.bind(process);
+  process._linkedBinding = function (name) {
+    if (name === 'android_bridge') {
+      return null;
+    }
+    return origLinkedBinding(name);
+  };
+}
+
 // 8. Start Stremio streaming server safely
 try {
   console.log('[NODEJS-MOBILE] Loading embedded server.js...');
