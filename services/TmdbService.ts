@@ -713,6 +713,49 @@ class TmdbService {
     await Linking.openURL(searchWebUrl);
   }
 
+  /**
+   * Discover Netflix-only movies or TV series via TMDB watch provider ID 8.
+   */
+  public async discoverNetflixCatalog(
+    mediaType: 'movie' | 'tv',
+    page = 1,
+    watchRegion = 'IN'
+  ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
+    const apiKey = this.getApiKey();
+    try {
+      const params = new URLSearchParams({
+        api_key: apiKey,
+        with_watch_providers: '8',
+        watch_region: watchRegion,
+        sort_by: 'popularity.desc',
+        include_adult: 'false',
+        language: 'en-US',
+        page: String(page),
+      });
+      const url = `${TMDB_BASE_URL}/discover/${mediaType}?${params.toString()}`;
+      const res = await fetch(url);
+      if (!res.ok) return { items: [], totalPages: 1 };
+      const data = await res.json();
+      const items: TmdbMovieItem[] = (data.results || []).map((item: any) => {
+        const rawDate = mediaType === 'tv' ? item.first_air_date : item.release_date;
+        return {
+          id: item.id,
+          title: (mediaType === 'tv' ? item.name : item.title) || 'Untitled',
+          posterUrl: item.poster_path ? `${TMDB_IMAGE_BASE}/w342${item.poster_path}` : null,
+          year: rawDate ? String(rawDate).slice(0, 4) : '',
+          voteAverage: typeof item.vote_average === 'number' ? item.vote_average : undefined,
+        };
+      });
+      return {
+        items,
+        totalPages: typeof data.total_pages === 'number' ? data.total_pages : 1,
+      };
+    } catch (e) {
+      console.warn('[TmdbService] Error discovering Netflix catalog:', e);
+      return { items: [], totalPages: 1 };
+    }
+  }
+
   public async getTvSeasonEpisodes(tvId: number, seasonNumber: number): Promise<TmdbEpisode[]> {
     const apiKey = this.getApiKey();
     try {

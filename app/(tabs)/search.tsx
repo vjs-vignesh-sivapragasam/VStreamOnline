@@ -493,6 +493,15 @@ const SearchScreen = () => {
   const [selectedCatalogIdx, setSelectedCatalogIdx] = useState(0);
   const [addonPage, setAddonPage]                   = useState(1);
 
+  // ── Netflix State ──
+  const [showNetflix, setShowNetflix]               = useState(false);
+  const [netflixType, setNetflixType]               = useState<'movie' | 'tv'>('tv');
+  const [netflixRegion, setNetflixRegion]           = useState<'IN' | 'US'>('IN');
+  const [netflixItems, setNetflixItems]             = useState<GroupedItem[]>([]);
+  const [isLoadingNetflix, setIsLoadingNetflix]     = useState(false);
+  const [netflixPage, setNetflixPage]               = useState(1);
+  const [netflixTotalPages, setNetflixTotalPages]   = useState(1);
+
   const searchTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const { width } = useWindowDimensions();
@@ -508,6 +517,7 @@ const SearchScreen = () => {
     }
     setShowRecentlyAdded(true);
     setShowAddons(false);
+    setShowNetflix(false);
     setSelectedCategory('all');
     if (recentlyAddedMovies.length === 0) {
       setIsLoadingRecent(true);
@@ -527,6 +537,7 @@ const SearchScreen = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     setShowRecentlyAdded(false);
+    setShowNetflix(false);
     setSelectedCategory('all');
   }, []);
 
@@ -572,6 +583,7 @@ const SearchScreen = () => {
     }
     setShowAddons(true);
     setShowRecentlyAdded(false);
+    setShowNetflix(false);
     setSelectedCategory('all');
     setAddonPage(1);
     loadAddonCatalog(selectedCatalogIdx, 1);
@@ -582,6 +594,7 @@ const SearchScreen = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
     setShowAddons(false);
+    setShowNetflix(false);
   }, []);
 
   const handleCatalogSelect = useCallback(
@@ -599,6 +612,100 @@ const SearchScreen = () => {
       loadAddonCatalog(selectedCatalogIdx, newPage);
     },
     [loadAddonCatalog, selectedCatalogIdx]
+  );
+
+  const loadNetflixCatalog = useCallback(
+    async (type: 'movie' | 'tv' = netflixType, page = 1, region: 'IN' | 'US' = netflixRegion) => {
+      setIsLoadingNetflix(true);
+      try {
+        const { items, totalPages } = await tmdbService.discoverNetflixCatalog(type, page, region);
+        const mapped: GroupedItem[] = items.map((item) => {
+          const itemType = type === 'tv' ? 'series' : 'movie';
+          const syntheticId = `tmdb-${type}-${item.id}`;
+          const torrentItem: TorrentItem = {
+            guid: syntheticId,
+            groupid: syntheticId,
+            title: item.title,
+            magnetUrl: '',
+            infoHash: '',
+            poster: item.posterUrl,
+            language: 'English',
+            name: item.title,
+            year: item.year,
+            publishDate: item.year ? `${item.year}-01-01` : '',
+          };
+          return {
+            guid: syntheticId,
+            groupid: syntheticId,
+            name: item.title,
+            year: item.year,
+            type: itemType,
+            items: [torrentItem],
+          } as GroupedItem;
+        });
+        setNetflixItems(mapped);
+        setNetflixTotalPages(Math.max(1, totalPages));
+      } catch (e) {
+        console.warn('[Search] Failed to load Netflix catalog:', e);
+        setNetflixItems([]);
+      } finally {
+        setIsLoadingNetflix(false);
+      }
+    },
+    [netflixType, netflixRegion]
+  );
+
+  const handleNetflixPress = useCallback(async () => {
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setShowNetflix(true);
+    setShowAddons(false);
+    setShowRecentlyAdded(false);
+    setSelectedCategory('all');
+    setNetflixPage(1);
+    loadNetflixCatalog(netflixType, 1, netflixRegion);
+  }, [loadNetflixCatalog, netflixType, netflixRegion]);
+
+  const handleClearNetflix = useCallback(async () => {
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setShowNetflix(false);
+  }, []);
+
+  const handleNetflixTypeChange = useCallback(
+    async (newType: 'movie' | 'tv') => {
+      if (newType === netflixType) return;
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      setNetflixType(newType);
+      setNetflixPage(1);
+      loadNetflixCatalog(newType, 1, netflixRegion);
+    },
+    [netflixType, netflixRegion, loadNetflixCatalog]
+  );
+
+  const handleNetflixRegionChange = useCallback(
+    async (newRegion: 'IN' | 'US') => {
+      if (newRegion === netflixRegion) return;
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      setNetflixRegion(newRegion);
+      setNetflixPage(1);
+      loadNetflixCatalog(netflixType, 1, newRegion);
+    },
+    [netflixType, netflixRegion, loadNetflixCatalog]
+  );
+
+  const handleNetflixPageChange = useCallback(
+    (newPage: number) => {
+      setNetflixPage(newPage);
+      loadNetflixCatalog(netflixType, newPage, netflixRegion);
+    },
+    [loadNetflixCatalog, netflixType, netflixRegion]
   );
 
   const handleRefreshRecent = useCallback(async () => {
@@ -1451,6 +1558,193 @@ const SearchScreen = () => {
 
           <BottomSpacing space={60} />
         </ScrollView>
+      ) : showNetflix ? (
+        /* 3b. Dedicated Netflix Series & Movies View */
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          style={styles.contentContainer}
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={isLoadingNetflix}
+              onRefresh={() => loadNetflixCatalog(netflixType, netflixPage, netflixRegion)}
+              tintColor="#E50914"
+              colors={['#E50914']}
+            />
+          }
+        >
+          <View style={styles.resultsGridSection}>
+            <View style={styles.resultsHeaderRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={styles.netflixBadgeIcon}>
+                  <Text style={styles.netflixBadgeLetter}>N</Text>
+                </View>
+                <Text style={styles.resultsCountText}>
+                  Netflix {netflixType === 'tv' ? 'Series' : 'Movies'} ({netflixItems.length} Titles)
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.clearIconButton}
+                onPress={handleClearNetflix}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close-circle-outline" size={15} color="#ff453a" />
+                <Text style={styles.clearIconText}>Clear</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* Series / Movies & Region Filter Pills */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.catalogPillsRow}
+            >
+              {(
+                [
+                  { key: 'tv', label: 'Series', icon: 'tv-outline' },
+                  { key: 'movie', label: 'Movies', icon: 'film-outline' },
+                ] as const
+              ).map((tab) => {
+                const isSelected = netflixType === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    style={[
+                      styles.catalogPill,
+                      isSelected && [styles.catalogPillActive, { backgroundColor: '#E50914', borderColor: '#E50914' }],
+                    ]}
+                    onPress={() => handleNetflixTypeChange(tab.key)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                      <Ionicons
+                        name={tab.icon}
+                        size={14}
+                        color={isSelected ? '#ffffff' : '#8E8E93'}
+                      />
+                      <Text
+                        style={[
+                          styles.catalogPillText,
+                          isSelected && styles.catalogPillTextActive,
+                        ]}
+                      >
+                        {tab.label}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+
+              {(['IN', 'US'] as const).map((reg) => {
+                const isSelected = netflixRegion === reg;
+                return (
+                  <TouchableOpacity
+                    key={reg}
+                    style={[
+                      styles.catalogPill,
+                      isSelected && [styles.catalogPillActive, { backgroundColor: theme.primary }],
+                    ]}
+                    onPress={() => handleNetflixRegionChange(reg)}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.catalogPillText,
+                        isSelected && styles.catalogPillTextActive,
+                      ]}
+                    >
+                      {reg === 'IN' ? 'India' : 'US'}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            {/* Loading / Grid / Empty View */}
+            {isLoadingNetflix && netflixItems.length === 0 ? (
+              <View style={styles.catalogLoadingContainer}>
+                <View style={[styles.loadingPulseCircle, { backgroundColor: 'rgba(229, 9, 20, 0.12)', borderColor: 'rgba(229, 9, 20, 0.35)' }]}>
+                  <ActivityIndicator color="#E50914" size="large" />
+                </View>
+                <Text style={styles.catalogLoadingTitle}>
+                  Loading Netflix {netflixType === 'tv' ? 'Series' : 'Movies'}
+                </Text>
+                <Text style={styles.catalogLoadingText}>
+                  Fetching popular titles on Netflix ({netflixRegion})…
+                </Text>
+              </View>
+            ) : netflixItems.length > 0 ? (
+              <View>
+                <View style={styles.gridWrap}>
+                  {netflixItems.map((group, index) => (
+                    <SearchMovieCard
+                      key={`netflix-${netflixType}-${group.items[0]?.groupid || group.name}-${index}`}
+                      group={group}
+                      cardWidth={cardWidth}
+                      posterHeight={posterHeight}
+                      onPress={handleCardPress}
+                    />
+                  ))}
+                </View>
+
+                {/* Pagination Controls */}
+                <View style={styles.addonPaginationBar}>
+                  <TouchableOpacity
+                    style={[
+                      styles.addonPageButton,
+                      { borderColor: theme.cardBorder, backgroundColor: theme.iconBg },
+                      netflixPage === 1 && { opacity: 0.4 },
+                    ]}
+                    onPress={() => handleNetflixPageChange(Math.max(1, netflixPage - 1))}
+                    disabled={netflixPage === 1 || isLoadingNetflix}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="chevron-back" size={16} color="#ffffff" style={{ marginRight: 4 }} />
+                    <Text style={[styles.addonPageButtonText, { color: '#ffffff' }]}>Previous</Text>
+                  </TouchableOpacity>
+
+                  <Text style={styles.addonPageIndicator}>
+                    Page {netflixPage} of {netflixTotalPages}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.addonPageButton,
+                      { borderColor: theme.cardBorder, backgroundColor: theme.iconBg },
+                      netflixPage >= netflixTotalPages && { opacity: 0.4 },
+                    ]}
+                    onPress={() => handleNetflixPageChange(netflixPage + 1)}
+                    disabled={netflixPage >= netflixTotalPages || isLoadingNetflix}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.addonPageButtonText, { color: '#ffffff' }]}>Next</Text>
+                    <Ionicons name="chevron-forward" size={16} color="#ffffff" style={{ marginLeft: 4 }} />
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.emptyStateContainer}>
+                <View style={styles.emptyStateIconContainer}>
+                  <Ionicons name="film-outline" color="#E50914" size={48} />
+                </View>
+                <Text style={styles.emptyStateTitle}>No Netflix Titles Found</Text>
+                <Text style={styles.emptyStateSubtitle}>
+                  Could not load Netflix catalog right now. Pull to refresh or check your TMDB API key in Settings.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.retryButton, { backgroundColor: '#E50914', borderColor: '#E50914' }]}
+                  onPress={() => loadNetflixCatalog(netflixType, netflixPage, netflixRegion)}
+                >
+                  <Text style={styles.retryButtonText}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+
+          <BottomSpacing space={60} />
+        </ScrollView>
       ) : (
         /* 4. Idle / Initial State */
         <ScrollView
@@ -1531,6 +1825,28 @@ const SearchScreen = () => {
                   />
                 )}
                 <Text style={styles.addonBtnText}>Addons</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.netflixBtn,
+                  {
+                    backgroundColor: 'rgba(229, 9, 20, 0.14)',
+                    borderColor: 'rgba(229, 9, 20, 0.5)',
+                  },
+                ]}
+                onPress={handleNetflixPress}
+                activeOpacity={0.8}
+                disabled={isLoadingNetflix}
+              >
+                {isLoadingNetflix ? (
+                  <ActivityIndicator size="small" color="#E50914" style={{ marginRight: 6 }} />
+                ) : (
+                  <View style={styles.netflixBtnIcon}>
+                    <Text style={styles.netflixBtnLetter}>N</Text>
+                  </View>
+                )}
+                <Text style={styles.netflixBtnText}>Netflix</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1743,6 +2059,49 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '700',
     fontSize: 14,
+  },
+  netflixBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    paddingVertical: 11,
+    paddingHorizontal: 20,
+    borderRadius: 22,
+  },
+  netflixBtnIcon: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    backgroundColor: '#E50914',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 7,
+  },
+  netflixBtnLetter: {
+    color: '#ffffff',
+    fontWeight: '900',
+    fontSize: 12,
+    lineHeight: 14,
+  },
+  netflixBtnText: {
+    color: '#ffffff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  netflixBadgeIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    backgroundColor: '#E50914',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  netflixBadgeLetter: {
+    color: '#ffffff',
+    fontWeight: '900',
+    fontSize: 13,
+    lineHeight: 15,
   },
   catalogPillsRow: {
     paddingHorizontal: 16,
