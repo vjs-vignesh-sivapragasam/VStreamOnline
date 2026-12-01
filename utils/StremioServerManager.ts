@@ -2,6 +2,7 @@ import { AppState, AppStateStatus, NativeModules, Platform } from 'react-native'
 import { getDevHostIp } from '@/clients/stremio';
 
 let isServerStarted = false;
+let lastServerDiag = 'not-initialized';
 let isLifecycleListenerAttached = false;
 
 /**
@@ -61,6 +62,7 @@ export function startEmbeddedNodeServer(): boolean {
     const { RNNodeJsMobile } = NativeModules;
     console.log('[StremioServerManager] 2. NativeModules.RNNodeJsMobile exists:', !!RNNodeJsMobile);
     if (!RNNodeJsMobile) {
+      lastServerDiag = 'RNNodeJsMobile missing from APK';
       console.warn(
         '[StremioServerManager] Native nodejs-mobile is not compiled in the current environment (e.g. Expo Go). ' +
         'Run "npm run server" in a terminal on your computer or build a native dev client (npx expo run:android / run:ios).'
@@ -73,6 +75,7 @@ export function startEmbeddedNodeServer(): boolean {
     console.log('[StremioServerManager] 4. Calling nodejs.start("wrapper.js")...');
     nodejs.start('wrapper.js');
     isServerStarted = true;
+    lastServerDiag = 'nodejs.start(wrapper.js) called';
     console.log('[StremioServerManager] 5. Embedded Stremio server started successfully on 127.0.0.1:11470');
     return true;
   } catch (err: any) {
@@ -115,4 +118,8 @@ export function setupServerLifecycleListener(): void {
     }
     previousState = nextState;
   });
+}
+
+export function getEmbeddedServerDiagnostic(): string {
+  return lastServerDiag;
 }

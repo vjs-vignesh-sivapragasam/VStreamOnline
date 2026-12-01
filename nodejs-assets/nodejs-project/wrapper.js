@@ -13,13 +13,31 @@ process.on('uncaughtException', (err) => {
   console.error('[NODEJS-MOBILE-UNCAUGHT-EXCEPTION]', err && err.stack ? err.stack : err);
 });
 
-process.on('unhandledRejection', (reason, promise) => {
+process.on('unhandledRejection', (reason) => {
   console.error('[NODEJS-MOBILE-UNHANDLED-REJECTION]', reason);
 });
 
-// 3. Configure safe writable paths for embedded environment (prevents read-only /tmp EROFS crash)
+// 3. Load rn-bridge first so we can resolve Android/iOS writable app data directory
+let rnBridge = null;
 try {
-  const baseDir = process.cwd();
+  rnBridge = require('rn-bridge');
+  console.log('[NODEJS-MOBILE] rn-bridge initialized');
+} catch (e) {
+  // Ignored when running on desktop via `npm run server`
+}
+
+// 4. Configure safe writable paths (on Android process.cwd() is '/', which is read-only)
+try {
+  let baseDir = __dirname;
+  if (rnBridge && rnBridge.app && typeof rnBridge.app.datadir === 'function') {
+    const mobileDataDir = rnBridge.app.datadir();
+    if (mobileDataDir) {
+      baseDir = mobileDataDir;
+    }
+  } else if (process.cwd() && process.cwd() !== '/') {
+    baseDir = process.cwd();
+  }
+
   const appDataDir = path.join(baseDir, 'stremio-data');
   const tmpDir = path.join(baseDir, 'stremio-tmp');
 
@@ -27,23 +45,25 @@ try {
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
 
   process.env.APP_PATH = appDataDir;
+  process.env.HOME = appDataDir;
   process.env.TMPDIR = tmpDir;
   // Disable SSDP casting multicast to prevent EADDRNOTAVAIL crashes on local networks
   process.env.CASTING_DISABLED = '1';
   os.tmpdir = () => tmpDir;
+  os.homedir = () => appDataDir;
+
+  if (rnBridge) {
+    try {
+      process.chdir(appDataDir);
+    } catch {}
+  }
 } catch (e) {
   console.warn('[NODEJS-MOBILE] Could not initialize writable directories:', e);
 }
 
-// 4. Free up port 11472 if occupied by a stale previous process on desktop/dev environment
+// 5. Free up port 11472 if occupied by a stale previous process on desktop/dev environment
 try {
-  let isMobile = false;
-  try {
-    require('rn-bridge');
-    isMobile = true;
-  } catch (e) {}
-
-  if (!isMobile) {
+  if (!rnBridge) {
     const { execSync } = require('child_process');
     if (process.platform === 'win32') {
       const netstatOutput = execSync('netstat -ano -p tcp', {
@@ -77,15 +97,7 @@ try {
   }
 } catch (err) {}
 
-// 5. Load bridge safely
-try {
-  require('rn-bridge');
-  console.log('[NODEJS-MOBILE] rn-bridge initialized');
-} catch (e) {
-  // Ignored if not running in nodejs-mobile
-}
-
-// 6. Start YouTube streaming engine safely with lazy-load resilience
+// 6. Lazy-load YouTube streaming engine on first /yt/* request so Stremio binds port 11470 immediately
 let ytHandler = null;
 function getYtHandler() {
   if (ytHandler) return ytHandler;
@@ -93,17 +105,15 @@ function getYtHandler() {
     const ytModule = require('./yt-engine.bundle.js');
     if (ytModule && ytModule.server) {
       ytHandler = ytModule.server.listeners('request')[0];
-      console.log('[NODEJS-MOBILE] ✅ yt-engine loaded and ready');
+      console.log('[NODEJS-MOBILE] yt-engine loaded and ready');
     }
   } catch (e) {
     console.warn('[NODEJS-MOBILE] Could not start yt-engine:', e);
   }
   return ytHandler;
 }
-getYtHandler();
 
 // 7. Route /yt/* requests directly through Stremio server (port 11470)
-// This allows YouTube video playback directly via the Stremio server!
 const http = require('http');
 const originalCreateServer = http.createServer;
 http.createServer = function (requestListener) {

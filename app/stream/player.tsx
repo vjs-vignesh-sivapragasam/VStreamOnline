@@ -13,7 +13,7 @@ import { StorageKeys, storageService } from "@/utils/StorageService";
 import { isKSPlayerAvailable } from "@/components/ksplayer/KSPlayerView";
 import { ThemeSpinner } from '@/components/ThemeSpinner';
 import { useTheme } from "@/contexts/ThemeContext";
-import { ensureEmbeddedServerRunning } from "@/utils/StremioServerManager";
+import { ensureEmbeddedServerRunning, getEmbeddedServerDiagnostic } from "@/utils/StremioServerManager";
 import { Ionicons } from "@expo/vector-icons";
 import { File } from "expo-file-system";
 import { externalPlayerService } from "@/utils/ExternalPlayerService";
@@ -648,6 +648,11 @@ const MediaPlayerScreen: React.FC = () => {
                 ? 'The streaming engine is starting up. Please tap "Retry Stream" in a moment, or open directly in VLC / External Player.'
                 : streamError}
             </Text>
+            {isServerOffline ? (
+              <Text style={[styles.loadingText, { color: '#ffffff', opacity: 0.45, fontSize: 11, textAlign: 'center', marginHorizontal: 28, marginBottom: 10 }]}>
+                {getEmbeddedServerDiagnostic()}
+              </Text>
+            ) : null}
 
             {activeMagnet ? (
               <TouchableOpacity
