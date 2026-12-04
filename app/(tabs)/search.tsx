@@ -30,6 +30,18 @@ import { addonService, AddonCatalogOption } from '@/services/AddonService';
 import { storageService } from '@/utils/StorageService';
 import { useLocalSearchParams, router } from 'expo-router';
 import { SvgXml } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeInUp,
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+  withTiming,
+  withRepeat,
+  withSequence,
+} from 'react-native-reanimated';
 import { DefaultPosterImgXml } from '@/utils/Svg';
 
 const NETFLIX_LOGO = require('@/assets/images/netflix-logo.png');
@@ -267,6 +279,73 @@ const cleanMovieTitle = (title: string): string => {
 
 // ─── Search Movie Card Component ─────────────────────────────────────────────
 
+const TRENDING_CHIPS = ['Action', 'Thriller', 'Sci-Fi', 'Comedy', 'Tamil', 'Anime', '2025'];
+
+const AnimatedOttCard = React.memo(({
+  platform,
+  index,
+  onPress,
+}: {
+  platform: OttPlatformConfig;
+  index: number;
+  onPress: (platform: OttPlatformConfig) => void;
+}) => {
+  const scale = useSharedValue(1);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(80 + index * 60).springify().damping(16)}
+      style={[styles.ottGridCardWrap, animatedStyle]}
+    >
+      <Pressable
+        style={[
+          styles.ottGridCard,
+          { borderColor: platform.borderColor },
+        ]}
+        onPressIn={() => {
+          scale.value = withSpring(0.95, { damping: 14, stiffness: 280 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 14, stiffness: 280 });
+        }}
+        onPress={() => onPress(platform)}
+        accessibilityLabel={platform.name}
+      >
+        <LinearGradient
+          colors={[platform.accentColor + '2A', platform.bgColor, '#0A0A0E']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.ottGridLogoWrap}>
+          {platform.logoImage ? (
+            <Image
+              source={platform.logoImage}
+              style={styles.ottGridLogoImg}
+              resizeMode="contain"
+            />
+          ) : platform.svgXml ? (
+            <SvgXml xml={platform.svgXml} width={64} height={34} />
+          ) : null}
+        </View>
+        <View style={styles.ottGridFooter}>
+          <View>
+            <Text style={styles.ottGridName}>{platform.name}</Text>
+            <Text style={styles.ottGridHint}>Browse catalog</Text>
+          </View>
+          <View style={[styles.ottGridArrowBadge, { backgroundColor: platform.accentColor + '22' }]}>
+            <Ionicons name="chevron-forward" size={14} color="#FFFFFF" />
+          </View>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+});
+
 const SearchMovieCard = React.memo(({
   group,
   cardWidth,
@@ -279,6 +358,10 @@ const SearchMovieCard = React.memo(({
   onPress: (group: GroupedItem) => void;
 }) => {
   const [imgError, setImgError] = useState(false);
+  const cardScale = useSharedValue(1);
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: cardScale.value }],
+  }));
   const best: TorrentItem = group.items.find((i) => i.poster) ?? group.items[0];
   const type = (group as any).type || 'movie';
   const releasesCount = group.items.length;
@@ -339,10 +422,17 @@ const SearchMovieCard = React.memo(({
   }, [onPress, group]);
 
   return (
-    <Pressable
-      style={[styles.cardContainer, { width: cardWidth }]}
-      onPress={handlePress}
-    >
+    <Animated.View entering={FadeIn.duration(240)} style={cardAnimStyle}>
+      <Pressable
+        style={[styles.cardContainer, { width: cardWidth }]}
+        onPressIn={() => {
+          cardScale.value = withSpring(0.95, { damping: 15, stiffness: 300 });
+        }}
+        onPressOut={() => {
+          cardScale.value = withSpring(1, { damping: 15, stiffness: 300 });
+        }}
+        onPress={handlePress}
+      >
       <View style={[styles.posterWrap, { width: cardWidth, height: posterHeight }]}>
         {posterUri && !imgError ? (
           <Image
@@ -358,7 +448,8 @@ const SearchMovieCard = React.memo(({
           </View>
         )}
       </View>
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 });
 
@@ -594,6 +685,32 @@ const SearchScreen = () => {
 
   const [liveSearchResults, setLiveSearchResults] = useState<GroupedItem[]>([]);
   const [isSearchingLive, setIsSearchingLive]     = useState(false);
+  const [isSearchFocused, setIsSearchFocused]     = useState(false);
+  const searchBarScale = useSharedValue(1);
+  const pulseScale = useSharedValue(1);
+
+  useEffect(() => {
+    if (isSearchingLive) {
+      pulseScale.value = withRepeat(
+        withSequence(
+          withTiming(1.12, { duration: 700 }),
+          withTiming(0.96, { duration: 700 })
+        ),
+        -1,
+        true
+      );
+    } else {
+      pulseScale.value = withTiming(1, { duration: 200 });
+    }
+  }, [isSearchingLive, pulseScale]);
+
+  const searchBarAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: searchBarScale.value }],
+  }));
+
+  const pulseAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulseScale.value }],
+  }));
 
   // ── Addon State ──
   const [showAddons, setShowAddons]                 = useState(false);
@@ -612,6 +729,8 @@ const SearchScreen = () => {
   const [ottPage, setOttPage]                       = useState(1);
   const [ottTotalPages, setOttTotalPages]           = useState(1);
   const [ottViewMode, setOttViewMode]               = useState<'categories' | 'grid'>('categories');
+  const [ottSearchOpen, setOttSearchOpen]             = useState(false);
+  const [ottSearchQuery, setOttSearchQuery]           = useState('');
   const [ottCategorySections, setOttCategorySections] = useState<{ def: OttCategoryDef; items: GroupedItem[] }[]>([]);
   const [selectedOttCategory, setSelectedOttCategory] = useState<OttCategoryDef | null>(null);
   const [isSearchOpen, setIsSearchOpen]             = useState(false);
@@ -839,6 +958,8 @@ const SearchScreen = () => {
   );
 
   const handleClearOtt = useCallback(async () => {
+    setOttSearchOpen(false);
+    setOttSearchQuery('');
     if (await isHapticsSupported()) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
@@ -948,6 +1069,17 @@ const SearchScreen = () => {
     setRecentPage(1);
   }, []);
 
+  // Ensure Stremio addons (Cinemeta / Torrentio) are initialized on mount for search
+  useEffect(() => {
+    const installed = addonService.getInstalledAddons();
+    const hasCinemeta = installed.some((a) => a.transportUrl.includes('cinemeta'));
+    const hasTorrentio = installed.some((a) => a.transportUrl.includes('torrentio'));
+    Promise.all([
+      !hasCinemeta ? addonService.installAddon('https://v3-cinemeta.strem.io/manifest.json', true).catch(() => {}) : Promise.resolve(),
+      !hasTorrentio ? addonService.installAddon('https://torrentio.strem.fun/manifest.json', true).catch(() => {}) : Promise.resolve(),
+    ]).catch(() => {});
+  }, []);
+
   // If a query parameter was passed on mount, handle it
   useEffect(() => {
     if (params.query && params.query !== query) {
@@ -955,7 +1087,7 @@ const SearchScreen = () => {
     }
   }, [params.query]);
 
-  // Live web search when user types query
+  // Live search across Stremio addons & TamilMV (non-blocking so addon results appear immediately)
   useEffect(() => {
     const q = query.trim();
     if (!q || q.length < 2) {
@@ -968,23 +1100,39 @@ const SearchScreen = () => {
       clearTimeout(searchTimerRef.current);
     }
 
+    let cancelled = false;
     searchTimerRef.current = setTimeout(async () => {
+      if (cancelled) return;
       setIsSearchingLive(true);
-      try {
-        const [liveItems, addonItems] = await Promise.all([
-          searchTamilMV(q, 'all').catch(() => []),
-          addonService.searchAllCatalogs(q).catch(() => []),
-        ]);
-        setLiveSearchResults([...liveItems, ...addonItems]);
 
-      } catch {
-        // Fallback
-      } finally {
+      let latestAddon: GroupedItem[] = [];
+      let latestTamil: GroupedItem[] = [];
+
+      const addonPromise = addonService
+        .searchAllCatalogs(q)
+        .then((items) => {
+          if (cancelled) return;
+          latestAddon = items || [];
+          setLiveSearchResults([...latestTamil, ...latestAddon]);
+        })
+        .catch(() => {});
+
+      const tamilPromise = searchTamilMV(q, 'all')
+        .then((items) => {
+          if (cancelled) return;
+          latestTamil = items || [];
+          setLiveSearchResults([...latestTamil, ...latestAddon]);
+        })
+        .catch(() => {});
+
+      await Promise.allSettled([addonPromise, tamilPromise]);
+      if (!cancelled) {
         setIsSearchingLive(false);
       }
-    }, 600);
+    }, 450);
 
     return () => {
+      cancelled = true;
       if (searchTimerRef.current) {
         clearTimeout(searchTimerRef.current);
       }
@@ -1281,63 +1429,70 @@ const SearchScreen = () => {
       <StatusBar />
       <BlurGradientBackground />
 
-      {/* Header */}
-      <View style={styles.headerContainer}>
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.headerTitle}>Explore</Text>
-            <Text style={styles.headerSubtitle}>Streaming platforms, addons & releases</Text>
+      {/* Header (hidden when browsing an OTT platform so movies fill the screen) */}
+      {(!activeOtt || query.trim().length > 0) && (
+        <Animated.View entering={FadeInDown.duration(360)} style={styles.headerContainer}>
+          <View style={styles.headerRow}>
+            <View style={styles.headerTitleCol}>
+              <Text style={styles.headerTitle}>Search</Text>
+              <Text style={styles.headerSubtitle}>Instant movies, series & streaming catalogs</Text>
+            </View>
           </View>
-          <TouchableOpacity
+        </Animated.View>
+      )}
+
+      {/* Always-Visible Animated Glassmorphic Search Bar (hidden when browsing an OTT platform) */}
+      {(!activeOtt || query.trim().length > 0) && (
+        <Animated.View entering={FadeInDown.delay(60).duration(360)} style={[styles.searchSection, searchBarAnimStyle]}>
+          <View
             style={[
-              styles.headerSearchBtn,
+              styles.searchInputContainer,
               {
-                backgroundColor: isSearchOpen ? theme.primary : '#13131A',
-                borderColor: isSearchOpen ? theme.primary : (theme.cardBorder || 'rgba(255, 255, 255, 0.08)'),
+                borderColor:
+                  isSearchFocused || query.trim().length > 0
+                    ? theme.primary
+                    : (theme.cardBorder || 'rgba(255, 255, 255, 0.12)'),
+                shadowColor: isSearchFocused ? theme.primary : '#000',
+                shadowOpacity: isSearchFocused ? 0.28 : 0.15,
               },
             ]}
-            onPress={handleToggleSearch}
-            activeOpacity={0.75}
-            accessibilityLabel={isSearchOpen ? 'Close search' : 'Open search'}
           >
-            <Ionicons
-              name={isSearchOpen ? 'close' : 'search-outline'}
-              size={20}
-              color="#ffffff"
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Expandable Search Input Section */}
-      {(isSearchOpen || query.trim().length > 0) && (
-        <View style={styles.searchSection}>
-          <View style={[styles.searchInputContainer, { borderColor: theme.indicator || theme.cardBorder || '#28282c' }]}>
             <View style={styles.searchIconContainer}>
-              <Ionicons name="search-outline" size={20} color="#6E6E73" />
+              <Ionicons
+                name="search-outline"
+                size={19}
+                color={isSearchFocused || query.trim().length > 0 ? theme.primaryLight || theme.primary : '#8E8E93'}
+              />
             </View>
             <TextInput
-              autoFocus={isSearchOpen}
               style={styles.searchInput}
-              placeholder="Search movies, web series..."
+              placeholder="Search movies, series, addons?"
               placeholderTextColor="#6E6E73"
               value={query}
               onChangeText={setQuery}
+              onFocus={() => {
+                setIsSearchFocused(true);
+                searchBarScale.value = withSpring(1.015, { damping: 16, stiffness: 260 });
+              }}
+              onBlur={() => {
+                setIsSearchFocused(false);
+                searchBarScale.value = withSpring(1, { damping: 16, stiffness: 260 });
+              }}
               returnKeyType="search"
               submitBehavior="blurAndSubmit"
               autoCorrect={false}
               autoCapitalize="none"
             />
             {isSearchingLive && (
-              <ActivityIndicator size="small" color={theme.primary} style={{ marginRight: 6 }} />
+              <ActivityIndicator size="small" color={theme.primary} style={{ marginRight: 8 }} />
             )}
             {query.length > 0 && (
               <Pressable onPress={handleClearQuery} style={styles.clearButton} hitSlop={8}>
-                <Ionicons name="close-circle" size={20} color="#ff453a" />
+                <Ionicons name="close-circle" size={20} color="#8E8E93" />
               </Pressable>
             )}
           </View>
-        </View>
+        </Animated.View>
       )}
 
       {/* Main Content Area */}
@@ -1351,9 +1506,9 @@ const SearchScreen = () => {
         >
           {isSearchingLive && filteredMovies.length === 0 ? (
             <View style={styles.searchingLoadingContainer}>
-              <View style={[styles.loadingPulseCircle, { backgroundColor: theme.iconBg, borderColor: theme.indicator || theme.cardBorder }]}>
+              <Animated.View style={[styles.loadingPulseCircle, pulseAnimStyle, { backgroundColor: theme.iconBg, borderColor: theme.indicator || theme.cardBorder }]}>
                 <ActivityIndicator size="large" color={theme.primary} />
-              </View>
+              </Animated.View>
               <Text style={styles.catalogLoadingTitle}>Searching for "{query}"</Text>
               <Text style={styles.catalogLoadingText}>Finding best movie matches across all categories…</Text>
             </View>
@@ -1824,7 +1979,22 @@ const SearchScreen = () => {
         >
           <View style={styles.resultsGridSection}>
             <View style={styles.resultsHeaderRow}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                <TouchableOpacity
+                  style={styles.ottBackBtn}
+                  onPress={() => {
+                    if (ottViewMode === 'grid' && selectedOttCategory) {
+                      handleOttAllCategoriesMode();
+                    } else {
+                      handleClearOtt();
+                    }
+                  }}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Back"
+                >
+                  <Ionicons name="chevron-back" size={22} color="#ffffff" />
+                </TouchableOpacity>
                 <View style={[styles.ottHeaderLogoWrap, { backgroundColor: activeOtt.bgColor, borderColor: activeOtt.borderColor }]}>
                   {activeOtt.logoImage ? (
                     <Image source={activeOtt.logoImage} style={styles.ottHeaderLogoImg} resizeMode="contain" />
@@ -1836,20 +2006,69 @@ const SearchScreen = () => {
                   {ottViewMode === 'categories'
                     ? activeOtt.name
                     : selectedOttCategory
-                    ? `${activeOtt.name} • ${selectedOttCategory.title}`
+                    ? `${activeOtt.name} ? ${selectedOttCategory.title}`
                     : `${activeOtt.name} ${ottType === 'tv' ? 'Series' : 'Movies'}`}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={styles.clearIconButton}
-                onPress={handleClearOtt}
-                activeOpacity={0.7}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={14} color="#ffffff" />
-                    <Text style={styles.clearIconText}>Close</Text>
-              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.ottHeaderSearchBtn,
+                    ottSearchOpen && { backgroundColor: activeOtt.accentColor, borderColor: activeOtt.accentColor },
+                  ]}
+                  onPress={() => {
+                    if (ottSearchOpen) {
+                      setOttSearchQuery('');
+                      setOttSearchOpen(false);
+                    } else {
+                      setOttSearchOpen(true);
+                    }
+                  }}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel={ottSearchOpen ? 'Close OTT search' : 'Search in platform'}
+                >
+                  <Ionicons
+                    name={ottSearchOpen ? 'close' : 'search-outline'}
+                    size={16}
+                    color={ottSearchOpen && (activeOtt.key === 'hulu' || activeOtt.key === 'appletv') ? '#000000' : '#ffffff'}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.clearIconButton}
+                  onPress={handleClearOtt}
+                  activeOpacity={0.7}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="close" size={14} color="#ffffff" />
+                  <Text style={styles.clearIconText}>Close</Text>
+                </TouchableOpacity>
+              </View>
             </View>
+
+            {ottSearchOpen && (
+              <View style={styles.ottInlineSearchWrap}>
+                <View style={[styles.ottInlineSearchBox, { borderColor: ottSearchQuery ? activeOtt.accentColor : 'rgba(255, 255, 255, 0.14)' }]}>
+                  <Ionicons name="search-outline" size={16} color="#8E8E93" style={{ marginRight: 8 }} />
+                  <TextInput
+                    autoFocus
+                    style={styles.ottInlineSearchInput}
+                    placeholder={`Search in ${activeOtt.name}...`}
+                    placeholderTextColor="#6E6E73"
+                    value={ottSearchQuery}
+                    onChangeText={setOttSearchQuery}
+                    returnKeyType="search"
+                    autoCorrect={false}
+                    autoCapitalize="none"
+                  />
+                  {ottSearchQuery.length > 0 && (
+                    <TouchableOpacity onPress={() => setOttSearchQuery('')} hitSlop={8}>
+                      <Ionicons name="close-circle" size={17} color="#8E8E93" />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            )}
 
             {/* Mode & Region Filter Pills */}
             <ScrollView
@@ -2013,15 +2232,6 @@ const SearchScreen = () => {
                                     <SvgXml xml={DefaultPosterImgXml} width={36} height={36} />
                                   </View>
                                 )}
-                                <View style={[styles.swimlaneOttBadge, { backgroundColor: activeOtt.bgColor }]}>
-                                  {activeOtt.logoImage ? (
-                                    <Image source={activeOtt.logoImage} style={styles.swimlaneOttBadgeImg} resizeMode="contain" />
-                                  ) : (
-                                    <Text style={[styles.swimlaneOttBadgeText, { color: activeOtt.accentColor }]}>
-                                      {activeOtt.name.charAt(0)}
-                                    </Text>
-                                  )}
-                                </View>
                               </View>
                               <Text style={styles.swimlaneCardTitle} numberOfLines={2}>
                                 {item.name}
@@ -2065,7 +2275,12 @@ const SearchScreen = () => {
             ) : ottItems.length > 0 ? (
               <View>
                 <View style={styles.gridWrap}>
-                  {ottItems.map((group, index) => (
+                  {ottItems
+                    .filter((g) => {
+                      const q = ottSearchQuery.trim().toLowerCase();
+                      return !q || (g.name || '').toLowerCase().includes(q);
+                    })
+                    .map((group, index) => (
                     <SearchMovieCard
                       key={`ott-${activeOtt.key}-${ottType}-${group.items[0]?.groupid || group.name}-${index}`}
                       group={group}
@@ -2133,120 +2348,48 @@ const SearchScreen = () => {
           <BottomSpacing space={60} />
         </ScrollView>
       ) : (
-        /* 4. Idle / Initial State: Discover more first, then Browse */
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          style={styles.contentContainer}
-          contentContainerStyle={styles.exploreScrollContent}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* 1. Discover More (Logo-Only OTT Grid) */}
-          <View style={styles.exploreSection}>
-            <View style={styles.exploreSectionHeader}>
-              <Text style={styles.exploreSectionTitle}>Discover more</Text>
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.ottLogoRow}
-            >
-              {OTT_PLATFORMS.map((platform) => (
+        /* 4. Idle / Initial State: Static No-Scroll Quick Chips + Animated Streaming Platforms Grid */
+        <View style={[styles.contentContainer, styles.exploreScrollContent]}>
+          {/* Quick Trending Search Chips (Wrapped, No Scroll) */}
+          <Animated.View entering={FadeInUp.delay(40).duration(340)} style={styles.quickChipsSection}>
+            <View style={styles.quickChipsRow}>
+              {TRENDING_CHIPS.map((chip) => (
                 <TouchableOpacity
-                  key={platform.key}
-                  style={[
-                    styles.ottLogoTile,
-                    {
-                      backgroundColor: platform.bgColor,
-                      borderColor: platform.borderColor,
-                    },
-                  ]}
-                  onPress={() => handleOttPress(platform)}
-                  activeOpacity={0.8}
-                  accessibilityLabel={platform.name}
+                  key={chip}
+                  style={styles.quickChip}
+                  onPress={async () => {
+                    if (await isHapticsSupported()) {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    }
+                    setQuery(chip);
+                  }}
+                  activeOpacity={0.75}
                 >
-                  {platform.logoImage ? (
-                    <Image
-                      source={platform.logoImage}
-                      style={styles.ottTileLogoImg}
-                      resizeMode="contain"
-                    />
-                  ) : platform.svgXml ? (
-                    <SvgXml xml={platform.svgXml} width={52} height={30} />
-                  ) : null}
+                  <Ionicons name="trending-up-outline" size={13} color={theme.primaryLight || theme.primary} />
+                  <Text style={styles.quickChipText}>{chip}</Text>
                 </TouchableOpacity>
               ))}
-            </ScrollView>
-          </View>
+            </View>
+          </Animated.View>
 
-          {/* 2. Browse (Grouped List Design) */}
           <View style={styles.exploreSection}>
             <View style={styles.exploreSectionHeader}>
-              <Text style={styles.exploreSectionTitle}>Browse</Text>
+              <Text style={styles.exploreSectionTitle}>Streaming Platforms</Text>
+              <Text style={styles.exploreSectionSubtitle}>Tap to explore</Text>
             </View>
 
-            <View style={[styles.browseGroupCard, { borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.07)' }]}>
-              <TouchableOpacity
-                style={[styles.browseRow, styles.browseRowDivider]}
-                onPress={handleRecentlyAddedPress}
-                activeOpacity={0.75}
-                disabled={isLoadingRecent}
-              >
-                <View style={[styles.browseIconBox, { backgroundColor: theme.primary }]}>
-                  {isLoadingRecent ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <Ionicons name="time-outline" size={20} color="#ffffff" />
-                  )}
-                </View>
-                <View style={styles.browseTextWrap}>
-                  <Text style={styles.browseRowTitle}>Recently Added</Text>
-                  <Text style={styles.browseRowSubtitle}>
-                    {isLoadingRecent ? 'Loading latest releases…' : 'Latest movies & web series'}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.browseRow, styles.browseRowDivider]}
-                onPress={handleOpenWebView}
-                activeOpacity={0.75}
-              >
-                <View style={[styles.browseIconBox, { backgroundColor: theme.iconBg }]}>
-                  <Ionicons name="globe-outline" size={20} color={theme.primaryLight || theme.primary} />
-                </View>
-                <View style={styles.browseTextWrap}>
-                  <Text style={styles.browseRowTitle}>Web View</Text>
-                  <Text style={styles.browseRowSubtitle}>Browse source website directly</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.browseRow}
-                onPress={handleAddonsPress}
-                activeOpacity={0.75}
-                disabled={isLoadingAddons}
-              >
-                <View style={[styles.browseIconBox, { backgroundColor: theme.iconBg }]}>
-                  {isLoadingAddons ? (
-                    <ActivityIndicator size="small" color={theme.primary} />
-                  ) : (
-                    <Ionicons name="extension-puzzle-outline" size={20} color={theme.primaryLight || theme.primary} />
-                  )}
-                </View>
-                <View style={styles.browseTextWrap}>
-                  <Text style={styles.browseRowTitle}>Addons</Text>
-                  <Text style={styles.browseRowSubtitle}>Stremio catalogs & community extensions</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color="rgba(255, 255, 255, 0.35)" />
-              </TouchableOpacity>
+            <View style={styles.ottGrid}>
+              {OTT_PLATFORMS.map((platform, index) => (
+                <AnimatedOttCard
+                  key={platform.key}
+                  platform={platform}
+                  index={index}
+                  onPress={handleOttPress}
+                />
+              ))}
             </View>
           </View>
-
-          <BottomSpacing space={60} />
-        </ScrollView>
+        </View>
       )}
     </SafeAreaView>
   );
@@ -2282,8 +2425,8 @@ const styles = StyleSheet.create({
   },
   exploreScrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 24,
+    paddingTop: 4,
+    paddingBottom: 16,
   },
   exploreSection: {
     marginBottom: 24,
@@ -2403,6 +2546,106 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  headerTitleCol: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  headerAddonPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+  headerAddonPillText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  ottGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  ottGridCardWrap: {
+    width: '48.2%',
+  },
+  ottGridCard: {
+    width: '100%',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    minHeight: 84,
+    justifyContent: 'space-between',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  ottGridHint: {
+    fontSize: 10.5,
+    color: 'rgba(255, 255, 255, 0.5)',
+    marginTop: 1,
+    fontWeight: '500',
+  },
+  ottGridArrowBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickChipsSection: {
+    marginBottom: 16,
+  },
+  quickChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 20,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  quickChipText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#E5E5EA',
+  },
+  ottGridLogoWrap: {
+    height: 38,
+    justifyContent: 'center',
+    alignItems: 'flex-start',
+  },
+  ottGridLogoImg: {
+    width: 54,
+    height: 34,
+  },
+  ottGridFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+  },
+  ottGridName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.1,
+  },
   headerSearchBtn: {
     width: 42,
     height: 42,
@@ -2410,6 +2653,43 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ottBackBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+  },
+  ottHeaderSearchBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ottInlineSearchWrap: {
+    marginBottom: 10,
+  },
+  ottInlineSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 12,
+    borderWidth: 1,
+    height: 40,
+    paddingHorizontal: 12,
+  },
+  ottInlineSearchInput: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 14,
+    paddingVertical: 0,
   },
   ottHeaderLogoWrap: {
     width: 34,
@@ -2559,12 +2839,12 @@ const styles = StyleSheet.create({
   searchInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#18181a',
-    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 16,
     height: 48,
     paddingHorizontal: 14,
     borderWidth: 1,
-    borderColor: '#28282c',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
   },
   searchIconContainer: {
     marginRight: 10,
@@ -2867,7 +3147,7 @@ const styles = StyleSheet.create({
   posterWrap: {
     borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: '#13131A',
+    backgroundColor: '#141414',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },

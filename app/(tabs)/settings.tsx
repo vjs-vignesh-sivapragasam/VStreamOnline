@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   StyleSheet,
   Pressable,
@@ -19,6 +19,7 @@ import Constants from 'expo-constants';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
 import { BlurView } from 'expo-blur';
 import { useTheme } from '@/contexts/ThemeContext';
+import { subscriptionService } from '@/services/SubscriptionService';
 import { ThemeSelector } from '@/components/settings/ThemeSelector';
 import { StorageCleanupCard } from '@/components/settings/StorageCleanupCard';
 import { dataConsumptionService, DataConsumptionStats } from '@/services/DataConsumptionService';
@@ -110,6 +111,7 @@ const SettingsScreen = () => {
 
   // Modals for Theme Selection & Storage Cleanup
   const [themeModalVisible, setThemeModalVisible] = useState(false);
+  const [subLabel, setSubLabel] = useState<string>(() => subscriptionService.getTrialRemainingLabel());
   const [storageModalVisible, setStorageModalVisible] = useState(false);
   const [dataStats, setDataStats] = useState<DataConsumptionStats | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -123,6 +125,18 @@ const SettingsScreen = () => {
     } catch (err) {
       console.warn('[Settings] Failed to load data consumption stats:', err);
     }
+  }, []);
+
+  useEffect(() => {
+    const refreshLabel = () => setSubLabel(subscriptionService.getTrialRemainingLabel());
+    refreshLabel();
+    subscriptionService.syncRemoteConfig().then(refreshLabel).catch(() => {});
+    const unsub = subscriptionService.subscribe(refreshLabel);
+    const timer = setInterval(refreshLabel, 10000);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
   }, []);
 
   useFocusEffect(
@@ -224,8 +238,16 @@ const SettingsScreen = () => {
           />
         </View>
 
-        {/* Highlighted Support Card */}
+        {/* Subscription, Support & About Group */}
         <View style={styles.settingsGroup}>
+          <SettingItem
+            title="Subscription"
+            icon="diamond-outline"
+            iconColor={theme.primary}
+            valueText={subLabel}
+            valueColor={subscriptionService.isSubscribedActive() ? '#30D158' : '#FF9F0A'}
+            onPress={() => onSettingsItemPress('/settings/subscription')}
+          />
           <SettingItem
             title="Buy Me a Coffee"
             icon="cafe"
@@ -235,10 +257,6 @@ const SettingsScreen = () => {
             chevronColor="#FF9F0A"
             onPress={() => onSettingsItemPress('/settings/coffee')}
           />
-        </View>
-
-        {/* System & About Card */}
-        <View style={styles.settingsGroup}>
           <SettingItem
             title="About Us"
             icon="information-circle-outline"

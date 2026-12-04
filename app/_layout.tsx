@@ -12,6 +12,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
 import { PlayerSelectionModal } from '@/components/PlayerSelectionModal';
+import { SubscriptionPaywallModal } from '@/components/SubscriptionPaywallModal';
 import { startEmbeddedNodeServer } from '@/utils/StremioServerManager';
 import { YouTubePlayerProvider } from '@/contexts/YouTubePlayerContext';
 import { YouTubeWatchOverlay } from '@/components/youtube/YouTubeWatchOverlay';
@@ -356,6 +357,14 @@ function RootLayoutNav() {
                 }}
               />
               <Stack.Screen
+                name="settings/subscription"
+                options={{
+                  headerShown: false,
+                  headerTransparent: true,
+                  headerBackground: InvisibleHeaderBackground,
+                }}
+              />
+              <Stack.Screen
                 name="settings/coffee"
                 options={{
                   headerShown: false,
@@ -381,6 +390,7 @@ function RootLayoutNav() {
               />
             </Stack>
             <PlayerSelectionModal />
+            <SubscriptionPaywallModal />
             <YouTubeWatchOverlay />
             <StremioKeepAliveKeeper />
           </YouTubePlayerProvider>

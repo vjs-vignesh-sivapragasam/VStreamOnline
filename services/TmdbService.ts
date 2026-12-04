@@ -713,27 +713,20 @@ class TmdbService {
     await Linking.openURL(searchWebUrl);
   }
 
-  /**
-   * Discover movies or TV series for a specific TMDB watch provider ID (e.g. '8' for Netflix, '9|119' for Prime Video).
-   */
-  public async discoverProviderCatalog(
-    providerId: string,
+  private async discoverCatalog(
     mediaType: 'movie' | 'tv',
     page = 1,
-    watchRegion = 'IN',
-    extraParams?: Record<string, string>
+    queryParams: Record<string, string>
   ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
     const apiKey = this.getApiKey();
     try {
       const params = new URLSearchParams({
         api_key: apiKey,
-        with_watch_providers: providerId,
-        watch_region: watchRegion,
         sort_by: 'popularity.desc',
         include_adult: 'false',
         language: 'en-US',
         page: String(page),
-        ...extraParams,
+        ...queryParams,
       });
       const url = `${TMDB_BASE_URL}/discover/${mediaType}?${params.toString()}`;
       const res = await fetch(url);
@@ -754,9 +747,39 @@ class TmdbService {
         totalPages: typeof data.total_pages === 'number' ? data.total_pages : 1,
       };
     } catch (e) {
-      console.warn('[TmdbService] Error discovering provider catalog:', e);
+      console.warn('[TmdbService] Error discovering catalog:', e);
       return { items: [], totalPages: 1 };
     }
+  }
+
+  /**
+   * Discover movies or TV series for a specific TMDB watch provider ID (e.g. '8' for Netflix, '9|119' for Prime Video).
+   */
+  public async discoverProviderCatalog(
+    providerId: string,
+    mediaType: 'movie' | 'tv',
+    page = 1,
+    watchRegion = 'IN',
+    extraParams?: Record<string, string>
+  ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
+    return this.discoverCatalog(mediaType, page, {
+      with_watch_providers: providerId,
+      watch_region: watchRegion,
+      ...extraParams,
+    });
+  }
+
+  /**
+   * Discover movies or TV series by original language ISO 639-1 code (e.g. 'ta', 'hi', 'te', 'ml', 'kn', 'en').
+   */
+  public async discoverByLanguage(
+    languageCode: string,
+    mediaType: 'movie' | 'tv',
+    page = 1
+  ): Promise<{ items: TmdbMovieItem[]; totalPages: number }> {
+    return this.discoverCatalog(mediaType, page, {
+      with_original_language: languageCode,
+    });
   }
 
   /**

@@ -1313,7 +1313,12 @@ const TorrentDetails = () => {
           {/* Languages Badges Row: [ 🔊 Tamil ] [ 🔊 English ] ... */}
           {availableLanguages.length > 0 && (
             <View style={styles.languagesBadgeRow}>
-              <View style={styles.languagesPillsWrap}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.languagesScroll}
+                contentContainerStyle={styles.languagesPillsWrap}
+              >
                 <View style={styles.languagesInlineHeader}>
                   <Ionicons name="volume-medium" size={13} color={theme.primary} style={{ marginRight: 4 }} />
                   <Text style={[styles.languagesHeaderLabel, { color: theme.primary }]}>
@@ -1330,7 +1335,7 @@ const TorrentDetails = () => {
                     <Text style={styles.languagePillText}>{lang}</Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+              </ScrollView>
             </View>
           )}
         </View>
@@ -1480,6 +1485,19 @@ const TorrentDetails = () => {
                             <Ionicons name="play" size={20} color="#ffffff" style={{ marginLeft: 2 }} />
                           )}
                         </View>
+                        <TouchableOpacity
+                          style={styles.episodeDownloadBtn}
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            handleEpisodePress(ep, 'download');
+                          }}
+                          activeOpacity={0.75}
+                          hitSlop={8}
+                          disabled={isCurrentLoading}
+                          accessibilityLabel={`Download Episode ${ep.episodeNumber}`}
+                        >
+                          <Ionicons name="download-outline" size={16} color="#ffffff" />
+                        </TouchableOpacity>
                       </View>
                       <Text style={styles.episodeCardTitle} numberOfLines={1}>
                         {ep.episodeNumber}. {ep.name}
@@ -2592,6 +2610,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  episodeDownloadBtn: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   episodeCardTitle: {
     fontSize: 14,
     fontWeight: '700',
@@ -2927,11 +2958,15 @@ const styles = StyleSheet.create({
     marginTop: 12,
     width: '100%',
   },
+  languagesScroll: {
+    width: '100%',
+  },
   languagesPillsWrap: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'center',
+    flexGrow: 1,
+    paddingHorizontal: 16,
     gap: 8,
   },
   languagesInlineHeader: {
