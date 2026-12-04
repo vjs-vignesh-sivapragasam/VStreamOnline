@@ -1474,6 +1474,19 @@ const TorrentDetails = () => {
                             <Ionicons name="play" size={20} color="#ffffff" style={{ marginLeft: 2 }} />
                           )}
                         </View>
+                        <TouchableOpacity
+                          style={styles.episodeDownloadBtn}
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            handleEpisodePress(ep, 'download');
+                          }}
+                          activeOpacity={0.75}
+                          hitSlop={8}
+                          disabled={isCurrentLoading}
+                          accessibilityLabel={`Download Episode ${ep.episodeNumber}`}
+                        >
+                          <Ionicons name="download-outline" size={16} color="#ffffff" />
+                        </TouchableOpacity>
                       </View>
                       <Text style={styles.episodeCardTitle} numberOfLines={1}>
                         {ep.episodeNumber}. {ep.name}
@@ -2583,6 +2596,19 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.65)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  episodeDownloadBtn: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
