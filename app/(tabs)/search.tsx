@@ -1248,7 +1248,8 @@ const SearchScreen = () => {
               <TouchableOpacity
                 style={[
                   styles.filterButton,
-                  isSelected && styles.filterButtonActive,
+                  { borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.08)' },
+                  isSelected && { backgroundColor: theme.primary, borderColor: theme.primary },
                 ]}
                 onPress={() => handleCategorySelect(item.key)}
                 activeOpacity={0.7}
@@ -1256,13 +1257,13 @@ const SearchScreen = () => {
                 <Ionicons
                   name={item.icon as any}
                   size={18}
-                  color={isSelected ? '#000000' : '#8E8E93'}
+                  color={isSelected ? '#ffffff' : '#9E9EA8'}
                   style={styles.filterIcon}
                 />
                 <Text
                   style={[
                     styles.filterButtonText,
-                    isSelected && styles.filterButtonTextActive,
+                    isSelected && { color: '#ffffff', fontWeight: '700' },
                   ]}
                 >
                   {item.label}
@@ -1370,8 +1371,8 @@ const SearchScreen = () => {
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="close-circle-outline" size={15} color="#ff453a" />
-                  <Text style={styles.clearIconText}>Clear</Text>
+                  <Ionicons name="close" size={14} color="#ffffff" />
+                    <Text style={styles.clearIconText}>Close</Text>
                 </TouchableOpacity>
               </View>
 
@@ -1542,8 +1543,8 @@ const SearchScreen = () => {
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="close-circle-outline" size={15} color="#ff453a" />
-                  <Text style={styles.clearIconText}>Clear</Text>
+                  <Ionicons name="close" size={14} color="#ffffff" />
+                    <Text style={styles.clearIconText}>Close</Text>
                 </TouchableOpacity>
               </View>
 
@@ -1683,8 +1684,8 @@ const SearchScreen = () => {
                   activeOpacity={0.7}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <Ionicons name="close-circle-outline" size={15} color="#ff453a" />
-                  <Text style={styles.clearIconText}>Clear</Text>
+                  <Ionicons name="close" size={14} color="#ffffff" />
+                    <Text style={styles.clearIconText}>Close</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1845,8 +1846,8 @@ const SearchScreen = () => {
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               >
-                <Ionicons name="close-circle-outline" size={15} color="#ff453a" />
-                <Text style={styles.clearIconText}>Clear</Text>
+                <Ionicons name="close" size={14} color="#ffffff" />
+                    <Text style={styles.clearIconText}>Close</Text>
               </TouchableOpacity>
             </View>
 
@@ -2640,18 +2641,18 @@ const styles = StyleSheet.create({
   clearIconButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 69, 58, 0.1)',
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: 12,
+    backgroundColor: '#13131A',
     borderWidth: 1,
-    borderColor: 'rgba(255, 69, 58, 0.28)',
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    gap: 4,
   },
   clearIconText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#ff453a',
-    marginLeft: 3,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#ffffff',
   },
 
   contentContainer: {
@@ -2663,8 +2664,14 @@ const styles = StyleSheet.create({
   },
   emptyStateContainer: {
     alignItems: 'center',
-    paddingVertical: 60,
-    paddingHorizontal: 20,
+    justifyContent: 'center',
+    backgroundColor: '#13131A',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    borderRadius: 22,
+    paddingHorizontal: 24,
+    paddingVertical: 40,
+    marginTop: 12,
   },
   emptyStateIconContainer: {
     width: 80,
@@ -2858,10 +2865,9 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   posterWrap: {
-    borderRadius: 10,
+    borderRadius: 12,
     overflow: 'hidden',
-    backgroundColor: '#1b1b1e',
-    position: 'relative',
+    backgroundColor: '#13131A',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
   },
@@ -3085,29 +3091,26 @@ const styles = StyleSheet.create({
   filterButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 20,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#13131A',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    marginRight: 8,
   },
   filterButtonActive: {
     backgroundColor: '#ffffff',
-    borderColor: '#ffffff',
   },
   filterIcon: {
     marginRight: 6,
   },
   filterButtonText: {
-    fontSize: 15,
-    color: '#8E8E93',
+    fontSize: 13,
     fontWeight: '600',
-    letterSpacing: -0.2,
+    color: '#9E9EA8',
   },
   filterButtonTextActive: {
-    color: '#000000',
-    fontWeight: '700',
+    color: '#ffffff',
   },
 
   // Category Sections (like index.tsx / PosterList)

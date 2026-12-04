@@ -8,9 +8,10 @@ const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 // ─── Base URL & Constants ─────────────────────────────────────────────────────
 
-export const DEFAULT_TAMILMV_BASE_URL = 'https://www.1tamilmv.ceo';
+export const DEFAULT_TAMILMV_BASE_URL = 'https://www.1tamilmv.fr';
 
 export const KNOWN_TAMILMV_MIRRORS = [
+  'https://www.1tamilmv.fr',
   'https://www.1tamilmv.ceo',
   'https://www.1tamilmv.solar',
   'https://www.1tamilmv.insure',
@@ -551,11 +552,7 @@ export async function searchGoogleForTamilMVDomains(): Promise<string[]> {
             const decoded = decodeURIComponent(raw);
             const u = new URL(decoded);
             if (/tamilmv/i.test(u.hostname)) {
-              let host = u.hostname.toLowerCase();
-              if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-                host = `www.${host}`;
-              }
-              found.add(`https://${host}`);
+              found.add(normalizeTamilMvUrl(u.origin));
             }
           } catch {}
         }
@@ -565,11 +562,7 @@ export async function searchGoogleForTamilMVDomains(): Promise<string[]> {
         for (const m of domainMatches) {
           try {
             const u = new URL(m);
-            let host = u.hostname.toLowerCase();
-            if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-              host = `www.${host}`;
-            }
-            found.add(`https://${host}`);
+            found.add(normalizeTamilMvUrl(u.origin));
           } catch {}
         }
 
@@ -624,11 +617,7 @@ export async function probeRedirectTargets(): Promise<string[]> {
           try {
             const parsed = new URL(res.url);
             if (/tamilmv/i.test(parsed.hostname)) {
-              let host = parsed.hostname.toLowerCase();
-              if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-                host = `www.${host}`;
-              }
-              targets.add(`https://${host}`);
+              targets.add(normalizeTamilMvUrl(parsed.origin));
             }
           } catch {}
         }
@@ -707,16 +696,30 @@ export async function autoDetectTamilMVDomain(
 ): Promise<string | null> {
   onProgress?.('Checking fast verified mirrors...');
 
-  // Step 1: Check known mirrors first (fastest & most reliable)
-  for (const mirror of KNOWN_TAMILMV_MIRRORS) {
-    onProgress?.(`Verifying mirror: ${mirror}...`);
-    const isValid = await verifyTamilMVDomain(mirror);
-    if (isValid) {
-      onProgress?.(`Configuring base URL with: ${mirror}`);
-      console.log(`[TamilMV] Auto-detected active working mirror: ${mirror}`);
-      await setTamilMVBaseUrl(mirror);
-      return mirror;
+  // Helper: verify a list of domains in parallel batches of 4
+  const findFirstWorkingInBatches = async (domains: string[]): Promise<string | null> => {
+    for (let i = 0; i < domains.length; i += 4) {
+      const batch = domains.slice(i, i + 4);
+      onProgress?.(`Checking: ${batch.join(', ')}...`);
+      const results = await Promise.all(
+        batch.map(async (domain) => ({
+          domain,
+          ok: await verifyTamilMVDomain(domain).catch(() => false),
+        }))
+      );
+      const hit = results.find((r) => r.ok);
+      if (hit) return hit.domain;
     }
+    return null;
+  };
+
+  // Step 1: Check known mirrors in parallel (fastest & most reliable)
+  const workingMirror = await findFirstWorkingInBatches(KNOWN_TAMILMV_MIRRORS);
+  if (workingMirror) {
+    onProgress?.(`Configuring base URL with: ${workingMirror}`);
+    console.log(`[TamilMV] Auto-detected active working mirror: ${workingMirror}`);
+    await setTamilMVBaseUrl(workingMirror);
+    return workingMirror;
   }
 
   onProgress?.('Searching Google & online sources for TamilMV domain...');
@@ -738,16 +741,13 @@ export async function autoDetectTamilMVDomain(
 
   onProgress?.(`Verifying ${candidatePool.length} domain candidates...`);
 
-  // Step 5: Verify candidates sequentially
-  for (const candidate of candidatePool) {
-    onProgress?.(`Verifying domain: ${candidate}...`);
-    const isValid = await verifyTamilMVDomain(candidate);
-    if (isValid) {
-      onProgress?.(`Configuring base URL with: ${candidate}`);
-      console.log(`[TamilMV] Auto-detected active working domain: ${candidate}. Updating configuration.`);
-      await setTamilMVBaseUrl(candidate);
-      return candidate;
-    }
+  // Step 5: Verify candidates in parallel batches
+  const workingCandidate = await findFirstWorkingInBatches(candidatePool);
+  if (workingCandidate) {
+    onProgress?.(`Configuring base URL with: ${workingCandidate}`);
+    console.log(`[TamilMV] Auto-detected active working domain: ${workingCandidate}. Updating configuration.`);
+    await setTamilMVBaseUrl(workingCandidate);
+    return workingCandidate;
   }
 
   return null;
