@@ -249,6 +249,18 @@ const SettingsScreen = () => {
           />
         </View>
 
+        {/* Admin Only Card */}
+        <View style={styles.settingsGroup}>
+          <SettingItem
+            title="Subscribers Details"
+            icon="shield-checkmark-outline"
+            iconColor="#FF9F0A"
+            valueText="Admin Only"
+            valueColor="#FF9F0A"
+            onPress={() => onSettingsItemPress('/settings/subscribers')}
+          />
+        </View>
+
         {/* System & About Card */}
         <View style={styles.settingsGroup}>
           <SettingItem
