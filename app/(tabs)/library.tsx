@@ -36,7 +36,7 @@ interface WatchHistoryItem {
     allItems: TorrentItem[];
 }
 
-type LibraryTab = 'All' | 'Movies' | 'Downloads' | 'YouTube' | 'History';
+type LibraryTab = 'All' | 'MyList' | 'Downloads' | 'YouTube' | 'History';
 
 const CARD_SPACING = 16;
 
@@ -348,7 +348,7 @@ const LibraryScreen: React.FC = () => {
         let title = 'Nothing Here Yet';
         let description = 'Titles you start watching will appear here so you can pick up where you left off.';
 
-        if (selectedTab === 'Movies') {
+        if (selectedTab === 'MyList') {
             iconName = 'bookmark-outline';
             title = 'Your Movie List is Empty';
             description = 'Add preferred movies and series to your list using the bookmark button on any movie poster or details page to play them directly anytime.';
@@ -954,12 +954,12 @@ const LibraryScreen: React.FC = () => {
     // ── My List Section (Movies & Series) ───────────────────────────────────────
 
     const renderMyList = () => {
-        if (selectedTab === 'Movies' && myList.length === 0) {
+        if (selectedTab === 'MyList' && myList.length === 0) {
             return renderEmpty();
         }
         if (myList.length === 0) return null;
 
-        if (selectedTab === 'Movies') {
+        if (selectedTab === 'MyList') {
             // Full detailed list view when "Movies" tab is selected
             return (
                 <View style={styles.section}>
@@ -1069,7 +1069,7 @@ const LibraryScreen: React.FC = () => {
                     </View>
                     <TouchableOpacity
                         style={styles.seeAllButton}
-                        onPress={() => setSelectedTab('Movies')}
+                        onPress={() => setSelectedTab('MyList')}
                         activeOpacity={0.7}
                     >
                         <Text style={[styles.seeAllText, { color: theme.primary }]}>See All</Text>
@@ -1152,7 +1152,7 @@ const LibraryScreen: React.FC = () => {
 
     // ── Root ──────────────────────────────────────────────────────────────────────
 
-    const showMovies = selectedTab === 'All' || selectedTab === 'Movies';
+    const showMovies = selectedTab === 'All' || selectedTab === 'MyList';
     const showDownloads = selectedTab === 'All' || selectedTab === 'Downloads';
     const showYouTube = selectedTab === 'All' || selectedTab === 'YouTube';
     const showHistory = selectedTab === 'All' || selectedTab === 'History';
@@ -1181,10 +1181,10 @@ const LibraryScreen: React.FC = () => {
                     style={styles.tabScrollView}
                     contentContainerStyle={styles.tabRow}
                 >
-                    {(['All', 'Movies', 'Downloads', 'YouTube', 'History'] as LibraryTab[]).map((tab) => {
+                    {(['All', 'MyList', 'Downloads', 'YouTube', 'History'] as LibraryTab[]).map((tab) => {
                         const isSelected = selectedTab === tab;
                         const count =
-                            tab === 'Movies'
+                            tab === 'MyList'
                                 ? myList.length
                                 : tab === 'Downloads'
                                 ? torrentDownloads.length
@@ -1197,7 +1197,7 @@ const LibraryScreen: React.FC = () => {
                         const iconName =
                             tab === 'All'
                                 ? 'grid-outline'
-                                : tab === 'Movies'
+                                : tab === 'MyList'
                                 ? 'film-outline'
                                 : tab === 'Downloads'
                                 ? 'cloud-download-outline'

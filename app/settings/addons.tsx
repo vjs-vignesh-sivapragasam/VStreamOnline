@@ -130,7 +130,7 @@ export default function AddonSettingsScreen() {
           <Ionicons name="chevron-back" size={24} color="#ffffff" />
         </TouchableOpacity>
         <View style={styles.headerTitles}>
-          <Text style={styles.headerTitle}>Stremio Addons</Text>
+          <Text style={styles.headerTitle}>Addons</Text>
           <Text style={styles.headerSubtitle}>
             Catalogs, torrent streams & community extensions
           </Text>

@@ -447,6 +447,7 @@ const TorrentDetails = () => {
     }
   });
   const [isLoadingVariants, setIsLoadingVariants] = useState(false);
+  const [isStartingPlay, setIsStartingPlay] = useState(false);
 
   // When items have no valid magnet URLs (e.g. from TamilMV website search, or Recommended movies),
   // fetch from topicUrl / groupid, OR auto-search TamilMV by title
@@ -817,34 +818,36 @@ const TorrentDetails = () => {
 
   // ── Watch Now Handler ──
   const handleWatchNow = async (preselectedLang?: string) => {
-    if (await isHapticsSupported()) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    }
-    if (isSeries && seasonEpisodes.length > 0) {
-      handleEpisodePress(seasonEpisodes[0], 'watch');
-      return;
-    }
-    if (isLoadingVariants) {
-      showAlert('Loading Streams', 'Fetching available streaming qualities. Please wait a moment...');
-      return;
-    }
-
-    const playableItems = allItems.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
-    if (playableItems.length > 0) {
-      const targetLang = preselectedLang || 'Tamil';
-      const best = pickLowestQualityItem(playableItems, targetLang, title);
-      if (best) {
-        handleStream(best);
+    if (isStartingPlay || isLoadingVariants || loadingItem) return;
+    setIsStartingPlay(true);
+    try {
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      if (isSeries && seasonEpisodes.length > 0) {
+        await handleEpisodePress(seasonEpisodes[0], 'watch');
         return;
       }
-      setSelectedModalLanguage(preselectedLang || 'All');
-      setQualityModalMode('watch');
-      setQualityModalVisible(true);
-    } else {
-      showAlert(
-        'No Streams Found',
-        'No direct torrent streams were found for this title on TamilMV. You can search manually in the Search tab or open Web View.'
-      );
+
+      const playableItems = allItems.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
+      if (playableItems.length > 0) {
+        const targetLang = preselectedLang || 'Tamil';
+        const best = pickLowestQualityItem(playableItems, targetLang, title);
+        if (best) {
+          await handleStream(best);
+          return;
+        }
+        setSelectedModalLanguage(preselectedLang || 'All');
+        setQualityModalMode('watch');
+        setQualityModalVisible(true);
+      } else {
+        showAlert(
+          'No Streams Found',
+          'No direct torrent streams were found for this title on TamilMV. You can search manually in the Search tab or open Web View.'
+        );
+      }
+    } finally {
+      setIsStartingPlay(false);
     }
   };
 
@@ -1358,18 +1361,21 @@ const TorrentDetails = () => {
 
           {/* Center: Play Pill Button */}
           <TouchableOpacity
-            style={styles.watchNowBtn}
+            style={[
+              styles.watchNowBtn,
+              (isLoadingVariants || Boolean(loadingItem) || isStartingPlay) && { opacity: 0.65 },
+            ]}
             onPress={() => handleWatchNow()}
             activeOpacity={0.8}
-            disabled={isLoadingVariants || Boolean(loadingItem)}
+            disabled={isLoadingVariants || Boolean(loadingItem) || isStartingPlay}
           >
-            {isLoadingVariants || loadingItem ? (
+            {isLoadingVariants || loadingItem || isStartingPlay ? (
               <ActivityIndicator size="small" color="#000000" style={{ marginRight: 8 }} />
             ) : (
               <Ionicons name="play" size={20} color="#000000" style={{ marginRight: 8 }} />
             )}
             <Text style={styles.watchNowBtnText}>
-              {isLoadingVariants ? 'Loading...' : loadingItem ? 'Starting...' : 'Play'}
+              {isLoadingVariants ? 'Loading...' : loadingItem || isStartingPlay ? 'Starting...' : 'Play'}
             </Text>
           </TouchableOpacity>
 

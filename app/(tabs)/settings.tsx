@@ -205,21 +205,14 @@ const SettingsScreen = () => {
             }}
           />
           <SettingItem
-            title="Connection & Alerts"
+            title="Connection & Server"
             icon="globe-outline"
-            valueText={notifEnabled ? 'Alerts On' : undefined}
+            valueText={screenKeepAwake ? 'Active' : undefined}
             valueColor="#30d158"
             onPress={() => onSettingsItemPress('/settings/tamilmv')}
           />
           <SettingItem
-            title="Streaming Server"
-            icon="server-outline"
-            valueText={screenKeepAwake ? 'Active' : undefined}
-            valueColor="#30d158"
-            onPress={() => onSettingsItemPress('/settings/stremioserver')}
-          />
-          <SettingItem
-            title="Stremio Addons"
+            title="Addons"
             icon="extension-puzzle-outline"
             valueText={addonsCount > 0 ? `${addonsCount} Active` : undefined}
             onPress={() => onSettingsItemPress('/settings/addons')}
@@ -228,11 +221,6 @@ const SettingsScreen = () => {
             title="OpenSubtitles"
             icon="chatbox-ellipses-outline"
             onPress={() => onSettingsItemPress('/settings/opensubtitles')}
-          />
-          <SettingItem
-            title="TMDB Metadata"
-            icon="film-outline"
-            onPress={() => onSettingsItemPress('/settings/tmdb')}
           />
         </View>
 

@@ -8,6 +8,8 @@ import {
   ActivityIndicator,
   RefreshControl,
   Platform,
+  Modal,
+  Pressable,
 } from 'react-native';
 import { StatusBar, Text } from '@/components/Themed';
 import PosterList from '@/components/PosterList';
@@ -25,8 +27,10 @@ import {
   CatalogSection,
   Category,
   CATEGORY_LABELS,
+  autoDetectTamilMVDomain,
 } from '@/hooks/useTamilMv';
 import PaginatedCategoryView from '@/components/PaginatedCategoryView';
+import ManualDomainBrowserModal from '@/components/ManualDomainBrowserModal';
 
 interface FilterItem {
   key: Language;
@@ -79,8 +83,49 @@ export default function HomeScreen() {
     refresh: refreshRecent,
   } = useTamilMVRecentlyAdded(language);
   const [refreshing, setRefreshing] = useState(false);
+  const [domainModalVisible, setDomainModalVisible] = useState(false);
+  const [domainModalDismissed, setDomainModalDismissed] = useState(false);
+  const [isAutoDetecting, setIsAutoDetecting] = useState(false);
+  const [detectProgressText, setDetectProgressText] = useState('');
+  const [detectErrorText, setDetectErrorText] = useState<string | null>(null);
+  const [manualBrowserVisible, setManualBrowserVisible] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !recentLoading && errors.length > 0 && sections.length === 0 && recentGroups.length === 0 && !domainModalDismissed) {
+      setDetectErrorText(null);
+      setDomainModalVisible(true);
+    }
+  }, [loading, recentLoading, errors.length, sections.length, recentGroups.length, domainModalDismissed]);
+
+  const handleAutoDetectDomain = useCallback(async () => {
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    setIsAutoDetecting(true);
+    setDetectErrorText(null);
+    setDetectProgressText('Searching live mirrors...');
+    try {
+      const working = await autoDetectTamilMVDomain((status) => {
+        setDetectProgressText(status);
+      });
+      if (working) {
+        setDomainModalVisible(false);
+        setDomainModalDismissed(false);
+        refresh();
+        refreshRecent();
+      } else {
+        setDetectErrorText('No working domain found automatically. You can enter a URL manually in Connection settings.');
+      }
+    } catch (e: any) {
+      setDetectErrorText(e?.message || 'Auto-detect failed. Please check your network.');
+    } finally {
+      setIsAutoDetecting(false);
+      setDetectProgressText('');
+    }
+  }, [refresh, refreshRecent]);
 
   const handleRefresh = useCallback(async () => {
+    setDomainModalDismissed(false);
     setRefreshing(true);
     refresh();
     refreshRecent();
@@ -326,4 +371,103 @@ const styles = StyleSheet.create({
     borderColor: '#2a2a2a',
   },
   retryText: { color: '#fff', fontWeight: '600' },
+  errorActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  domainModalCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: '#13131A',
+    borderWidth: 1,
+    borderRadius: 24,
+    padding: 22,
+    alignItems: 'center',
+  },
+  domainModalIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  domainModalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ffffff',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  domainModalSubtitle: {
+    fontSize: 13,
+    color: '#8E8E93',
+    textAlign: 'center',
+    lineHeight: 19,
+    marginBottom: 16,
+  },
+  detectProgressBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '100%',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  detectProgressText: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  detectErrorText: {
+    color: '#ff453a',
+    fontSize: 12.5,
+    textAlign: 'center',
+    marginBottom: 14,
+    lineHeight: 17,
+  },
+  domainModalPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+  domainModalPrimaryText: {
+    color: '#ffffff',
+    fontSize: 14.5,
+    fontWeight: '700',
+  },
+  domainModalSecondaryRow: {
+    flexDirection: 'row',
+    width: '100%',
+    gap: 10,
+  },
+  domainModalSecondaryBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+  },
+  domainModalSecondaryText: {
+    color: '#ffffff',
+    fontSize: 12.5,
+    fontWeight: '600',
+  },
 });
