@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { storageService } from '@/utils/StorageService';
 
@@ -5,7 +7,7 @@ export const SUBSCRIPTION_PRICE_INR = 19;
 export const SUBSCRIPTION_PAYEE_NAME = 'S Vignesh';
 export const SUBSCRIPTION_UPI_ID = 'vigneshsivapragasam28-1@okaxis';
 
-// Fallback only until remote `app_subscription_config` row is fetched from Supabase
+// Fallback only until remote `appConfigurationDetails` row is fetched from Supabase
 const DEFAULT_TRIAL_MINUTES = 180;
 export const MONTHLY_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -63,6 +65,44 @@ const FALLBACK_PROMOS: Record<string, { discountPercent: number; discountAmountI
   TRYFREE: { discountPercent: 100, discountAmountInr: 0 },
 };
 
+const ANDROID_MARKETING_NAMES: Record<string, string> = {
+  // OPPO Reno & popular models
+  CPH2251: 'OPPO Reno6 5G',
+  CPH2247: 'OPPO Reno6 Pro 5G',
+  CPH2249: 'OPPO Reno6 Pro+ 5G',
+  CPH2235: 'OPPO Reno6',
+  CPH2371: 'OPPO Reno7 5G',
+  CPH2363: 'OPPO Reno7',
+  CPH2359: 'OPPO Reno8 5G',
+  CPH2457: 'OPPO Reno10 5G',
+  CPH2599: 'OPPO Reno11 5G',
+  CPH2625: 'OPPO Reno12 5G',
+  CPH2127: 'OPPO A53',
+  CPH2269: 'OPPO A16',
+  CPH2385: 'OPPO A77',
+  CPH2477: 'OPPO A78 5G',
+  // Vivo / iQOO
+  V2027: 'vivo Y20',
+  V2050: 'vivo V21 5G',
+  V2111: 'vivo Y21',
+  V2145: 'vivo V23 5G',
+  V2203: 'vivo V25 5G',
+  V2230: 'vivo V27 5G',
+  V2250: 'vivo V29 5G',
+  V2309: 'vivo V30 5G',
+  // OnePlus
+  DN2101: 'OnePlus Nord 2 5G',
+  CPH2409: 'OnePlus Nord CE 2 Lite',
+  CPH2467: 'OnePlus Nord CE 3 Lite',
+  CPH2449: 'OnePlus 11 5G',
+  CPH2573: 'OnePlus 12 5G',
+  // Samsung
+  'SM-S918B': 'Samsung Galaxy S23 Ultra',
+  'SM-S928B': 'Samsung Galaxy S24 Ultra',
+  'SM-A546E': 'Samsung Galaxy A54 5G',
+  'SM-A556E': 'Samsung Galaxy A55 5G',
+};
+
 function generateDeviceId(): string {
   return `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -73,6 +113,7 @@ class SubscriptionService {
   private listeners = new Set<() => void>();
   private initPromise: Promise<void> | null = null;
   private hydrated = false;
+  private lastDeviceTouchAt = 0;
 
   constructor() {
     this.remoteConfig = this.loadRemoteConfig();
@@ -156,7 +197,7 @@ class SubscriptionService {
   }
 
   /**
-   * Fetch trial duration, monthly price, and UPI details from Supabase `app_subscription_config`.
+   * Fetch trial duration, monthly price, and UPI details from Supabase `appConfigurationDetails`.
    */
   public async syncRemoteConfig(): Promise<RemoteSubscriptionConfig> {
     await this.ensureInitialized();
@@ -164,7 +205,7 @@ class SubscriptionService {
     if (!cfg) return this.remoteConfig;
 
     try {
-      const endpoint = `${cfg.url}/rest/v1/app_subscription_config?config_key=eq.default&limit=1&select=*`;
+      const endpoint = `${cfg.url}/rest/v1/appConfigurationDetails?config_key=eq.default&limit=1&select=*`;
       const res = await fetch(endpoint, {
         headers: {
           apikey: cfg.anonKey,
@@ -206,6 +247,156 @@ class SubscriptionService {
     }
 
     return this.remoteConfig;
+  }
+
+  /**
+   * Android: On first launch, registers device in Supabase `deviceDetails` without username/email/subscription.
+   * On every subsequent launch / reopen, updates `last_opened_at` and increments `open_count`.
+   */
+  public async registerOrTouchDeviceLaunch(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+
+    const nowMs = Date.now();
+    if (nowMs - this.lastDeviceTouchAt < 5000) return;
+    this.lastDeviceTouchAt = nowMs;
+
+    await this.ensureInitialized();
+    const cfg = this.getSupabaseConfig();
+    if (!cfg) return;
+
+    const deviceId = this.state.deviceId;
+    const nowIso = new Date(nowMs).toISOString();
+    const androidConsts = (Platform.constants || {}) as Record<string, any>;
+    const brand = String(androidConsts.Brand || androidConsts.Manufacturer || '').trim();
+    const model = String(androidConsts.Model || '').trim();
+    const release = androidConsts.Release ? String(androidConsts.Release).trim() : '';
+    const osVersion = release
+      ? `Android ${release} (API ${Platform.Version ?? ''})`
+      : String(Platform.Version ?? '');
+    const modelKey = model.toUpperCase();
+    const marketingName = ANDROID_MARKETING_NAMES[modelKey];
+    const friendlyDeviceName =
+      Constants.deviceName &&
+      Constants.deviceName !== model &&
+      !/^android/i.test(Constants.deviceName)
+        ? Constants.deviceName.trim()
+        : '';
+
+    let deviceModel = '';
+    if (marketingName) {
+      deviceModel = `${marketingName} (${model})`;
+    } else if (friendlyDeviceName && model) {
+      deviceModel = `${friendlyDeviceName} (${model})`;
+    } else if (brand && model) {
+      deviceModel = model.toLowerCase().startsWith(brand.toLowerCase())
+        ? model
+        : `${brand} ${model}`;
+    } else {
+      deviceModel = model || brand || Constants.deviceName || 'Android Device';
+    }
+    const appVersion = Constants.expoConfig?.version || '1.0.0';
+
+    try {
+      const checkRes = await fetch(
+        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count`,
+        {
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            Accept: 'application/json',
+          },
+        }
+      );
+
+      if (!checkRes.ok) return;
+      const existingRows = await checkRes.json();
+
+      if (Array.isArray(existingRows) && existingRows.length > 0) {
+        const nextCount = Number(existingRows[0].open_count || 1) + 1;
+        await fetch(
+          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}`,
+          {
+            method: 'PATCH',
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${cfg.anonKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              last_opened_at: nowIso,
+              open_count: nextCount,
+              os_version: osVersion,
+              device_model: deviceModel,
+              app_version: appVersion,
+              trial_ends_at: new Date(this.state.trialEndsAt).toISOString(),
+            }),
+          }
+        );
+      } else {
+        // Device is not registered in Supabase yet: start fresh trial from now if not already subscribed
+        const freshTrialStart = this.isSubscribedActive() ? this.state.trialStartedAt : nowMs;
+        const freshTrialEnd = this.isSubscribedActive()
+          ? this.state.trialEndsAt
+          : nowMs + this.remoteConfig.trialDurationMinutes * 60 * 1000;
+
+        if (!this.isSubscribedActive()) {
+          this.saveState({
+            ...this.state,
+            status: 'trial',
+            trialStartedAt: freshTrialStart,
+            trialEndsAt: freshTrialEnd,
+          });
+        }
+
+        await fetch(`${cfg.url}/rest/v1/deviceDetails`, {
+          method: 'POST',
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            device_id: deviceId,
+            platform: 'android',
+            os_version: osVersion,
+            device_model: deviceModel,
+            app_version: appVersion,
+            trial_started_at: new Date(freshTrialStart).toISOString(),
+            trial_ends_at: new Date(freshTrialEnd).toISOString(),
+            first_opened_at: nowIso,
+            last_opened_at: nowIso,
+            open_count: 1,
+          }),
+        });
+      }
+    } catch (e) {
+      console.warn('[SubscriptionService] registerOrTouchDeviceLaunch failed:', e);
+    }
+  }
+
+  private async syncDeviceSubscriptionFields(username: string, email: string): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    const cfg = this.getSupabaseConfig();
+    if (!cfg) return;
+    try {
+      await fetch(
+        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(this.state.deviceId)}`,
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: cfg.anonKey,
+            Authorization: `Bearer ${cfg.anonKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            username: username.trim(),
+            email: email.trim().toLowerCase(),
+            is_subscribed: true,
+            last_opened_at: new Date().toISOString(),
+          }),
+        }
+      );
+    } catch {}
   }
 
   public getRemoteConfig(): RemoteSubscriptionConfig {
@@ -355,41 +546,17 @@ class SubscriptionService {
         finalAmountInr: finalAmt,
         message:
           finalAmt === 0
-            ? `Promo ${code} applied! 100% off — instant activation.`
-            : `Promo ${code} applied! ₹${discount.toFixed(0)} off (Pay ₹${finalAmt}).`,
+            ? `Promo ${code} applied! 100% off ? instant activation.`
+            : `Promo ${code} applied! ?${discount.toFixed(0)} off (Pay ?${finalAmt}).`,
       };
     };
 
     const cfg = this.getSupabaseConfig();
     if (cfg) {
       try {
-        // 1. Check global redemptions table first (prevents reuse across any device)
-        const redemptionRes = await fetch(
-          `${cfg.url}/rest/v1/subscription_promo_redemptions?promo_code=eq.${encodeURIComponent(code)}&limit=1&select=id`,
-          {
-            headers: {
-              apikey: cfg.anonKey,
-              Authorization: `Bearer ${cfg.anonKey}`,
-              Accept: 'application/json',
-            },
-          }
-        );
-        if (redemptionRes.ok) {
-          const redeemedRows = await redemptionRes.json();
-          if (Array.isArray(redeemedRows) && redeemedRows.length > 0) {
-            return {
-              valid: false,
-              code,
-              discountAmountInr: 0,
-              finalAmountInr: basePrice,
-              message: 'This promo code has already been redeemed on another device.',
-            };
-          }
-        }
-
-        // 2. Fetch promo definition
+        // 1. Check promoCodeDetails table
         const promoRes = await fetch(
-          `${cfg.url}/rest/v1/subscription_promo_codes?code=eq.${encodeURIComponent(code)}&select=*`,
+          `${cfg.url}/rest/v1/promoCodeDetails?code=eq.${encodeURIComponent(code)}&select=*`,
           {
             headers: {
               apikey: cfg.anonKey,
@@ -410,13 +577,17 @@ class SubscriptionService {
             };
           }
           const row = rows[0];
-          if (!row.active || (row.max_uses != null && row.used_count >= row.max_uses)) {
+          if (
+            !row.active ||
+            (row.max_uses != null && Number(row.used_count || 0) >= Number(row.max_uses)) ||
+            row.redeemed_by_device_id
+          ) {
             return {
               valid: false,
               code,
               discountAmountInr: 0,
               finalAmountInr: basePrice,
-              message: 'This promo code has already been redeemed.',
+              message: 'This promo code has already been redeemed on another device.',
             };
           }
           if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
@@ -450,7 +621,7 @@ class SubscriptionService {
   }
 
   /**
-   * Record single-use promo code redemption globally so no other device can reuse it.
+   * Mark single-use promo code as redeemed in promoCodeDetails table.
    */
   private async markPromoRedeemedGlobally(promoCode: string, email: string): Promise<void> {
     const code = promoCode.trim().toUpperCase();
@@ -461,22 +632,8 @@ class SubscriptionService {
     if (!cfg) return;
 
     try {
-      await fetch(`${cfg.url}/rest/v1/subscription_promo_redemptions`, {
-        method: 'POST',
-        headers: {
-          apikey: cfg.anonKey,
-          Authorization: `Bearer ${cfg.anonKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          promo_code: code,
-          device_id: this.state.deviceId,
-          email: email.trim().toLowerCase(),
-        }),
-      });
-
       await fetch(
-        `${cfg.url}/rest/v1/subscription_promo_codes?code=eq.${encodeURIComponent(code)}`,
+        `${cfg.url}/rest/v1/promoCodeDetails?code=eq.${encodeURIComponent(code)}`,
         {
           method: 'PATCH',
           headers: {
@@ -487,11 +644,14 @@ class SubscriptionService {
           body: JSON.stringify({
             used_count: 1,
             active: false,
+            redeemed_by_device_id: this.state.deviceId,
+            redeemed_by_email: email.trim().toLowerCase(),
+            redeemed_at: new Date().toISOString(),
           }),
         }
       );
     } catch (e) {
-      console.warn('[SubscriptionService] Failed to mark promo redeemed in Supabase:', e);
+      console.warn('[SubscriptionService] Failed to mark promo redeemed in promoCodeDetails:', e);
     }
   }
 
@@ -532,7 +692,7 @@ class SubscriptionService {
           expires_at: expiresAt ? new Date(expiresAt).toISOString() : null,
         };
 
-        const res = await fetch(`${cfg.url}/rest/v1/subscriptions`, {
+        const res = await fetch(`${cfg.url}/rest/v1/subscriptionDetails`, {
           method: 'POST',
           headers: {
             apikey: cfg.anonKey,
@@ -555,8 +715,11 @@ class SubscriptionService {
       }
     }
 
-    if (isFree && params.promoCode) {
-      await this.markPromoRedeemedGlobally(params.promoCode, params.email);
+    if (isFree) {
+      if (params.promoCode) {
+        await this.markPromoRedeemedGlobally(params.promoCode, params.email);
+      }
+      await this.syncDeviceSubscriptionFields(params.username, params.email);
     }
 
     this.saveState({
@@ -595,7 +758,7 @@ class SubscriptionService {
       try {
         if (rowId) {
           const res = await fetch(
-            `${cfg.url}/rest/v1/subscriptions?id=eq.${encodeURIComponent(rowId)}`,
+            `${cfg.url}/rest/v1/subscriptionDetails?id=eq.${encodeURIComponent(rowId)}`,
             {
               method: 'PATCH',
               headers: {
@@ -614,7 +777,7 @@ class SubscriptionService {
           );
           if (res.ok) syncedToSupabase = true;
         } else {
-          const res = await fetch(`${cfg.url}/rest/v1/subscriptions`, {
+          const res = await fetch(`${cfg.url}/rest/v1/subscriptionDetails`, {
             method: 'POST',
             headers: {
               apikey: cfg.anonKey,
@@ -657,6 +820,7 @@ class SubscriptionService {
     if (params.promoCode) {
       await this.markPromoRedeemedGlobally(params.promoCode, params.email);
     }
+    await this.syncDeviceSubscriptionFields(params.username, params.email);
 
     this.saveState({
       ...this.state,
@@ -689,7 +853,7 @@ class SubscriptionService {
     }
 
     try {
-      const endpoint = `${cfg.url}/rest/v1/subscriptions?email=eq.${encodeURIComponent(normalized)}&status=eq.active&order=expires_at.desc&limit=1`;
+      const endpoint = `${cfg.url}/rest/v1/subscriptionDetails?email=eq.${encodeURIComponent(normalized)}&status=eq.active&order=expires_at.desc&limit=1`;
       const res = await fetch(endpoint, {
         headers: {
           apikey: cfg.anonKey,

@@ -7,7 +7,7 @@ import { Stack, useRouter, usePathname, DarkTheme, Theme, ThemeProvider } from '
 import * as SplashScreen from 'expo-splash-screen';
 import React, { Component, ErrorInfo, ReactNode, useEffect, useState } from 'react';
 import 'react-native-reanimated';
-import { View, StyleSheet, Platform } from 'react-native';
+import { View, StyleSheet, Platform, AppState } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
@@ -20,6 +20,7 @@ import { AppThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { StreamPlayCinematicSplash } from '@/components/splash/StreamPlayCinematicSplash';
 import { StremioKeepAliveKeeper } from '@/components/StremioKeepAliveKeeper';
 import { tamilMVNotificationService } from '@/services/TamilMVNotificationService';
+import { subscriptionService } from '@/services/SubscriptionService';
 
 export {
   // Catch any errors thrown by the Layout component.
@@ -98,6 +99,19 @@ export default function RootLayout() {
       console.warn('[APP_BOOT] Font load error caught, continuing with system font:', error);
     }
   }, [error]);
+
+  // Android: register device on first launch and update last_opened_at on every reopen
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    subscriptionService.registerOrTouchDeviceLaunch().catch(() => {});
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        subscriptionService.registerOrTouchDeviceLaunch().catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (isReady) {
