@@ -32,6 +32,8 @@ public class VLCPlayerView extends FrameLayout {
     private float playbackRate = 1.0f;
     private String resizeMode = "contain";
     private boolean hasLoaded = false;
+    private boolean viewsAttached = false;
+    private volatile boolean isReleased = false;
     private long lastProgressDispatchTime = 0;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
@@ -43,19 +45,20 @@ public class VLCPlayerView extends FrameLayout {
     private void init(Context context) {
         setBackgroundColor(0xFF000000);
 
-        videoLayout = new VLCVideoLayout(context);
-        addView(videoLayout, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-
         try {
+            videoLayout = new VLCVideoLayout(context);
+            addView(videoLayout, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
             ArrayList<String> options = new ArrayList<>();
             options.add("--no-drop-late-frames");
             options.add("--no-skip-frames");
             options.add("--rtsp-tcp");
-            options.add("-v");
 
-            libVLC = new LibVLC(context, options);
+            Context appContext = context.getApplicationContext() != null
+                    ? context.getApplicationContext()
+                    : context;
+            libVLC = new LibVLC(appContext, options);
             mediaPlayer = new MediaPlayer(libVLC);
-            mediaPlayer.attachViews(videoLayout, null, true, false);
 
             setupEventListener();
         } catch (Throwable e) {
@@ -64,10 +67,46 @@ public class VLCPlayerView extends FrameLayout {
         }
     }
 
+    private void attachViewsIfNeeded() {
+        if (isReleased || mediaPlayer == null || videoLayout == null || viewsAttached) return;
+        try {
+            mediaPlayer.attachViews(videoLayout, null, true, false);
+            viewsAttached = true;
+        } catch (Throwable e) {
+            e.printStackTrace();
+            emitError("Failed to attach VLC video views: " + e.getMessage());
+        }
+    }
+
+    private void detachViewsIfNeeded() {
+        if (mediaPlayer == null || !viewsAttached) return;
+        try {
+            mediaPlayer.detachViews();
+        } catch (Throwable ignored) {
+        }
+        viewsAttached = false;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        if (!isReleased) {
+            attachViewsIfNeeded();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        detachViewsIfNeeded();
+        super.onDetachedFromWindow();
+    }
+
     private void setupEventListener() {
         if (mediaPlayer == null) return;
 
         mediaPlayer.setEventListener(event -> {
+            if (isReleased || mediaPlayer == null) return;
+
             switch (event.type) {
                 case MediaPlayer.Event.Buffering:
                     float bufferPercent = event.getBuffering();
@@ -110,10 +149,15 @@ public class VLCPlayerView extends FrameLayout {
     }
 
     public void setUrl(@Nullable String url) {
+        if (isReleased) return;
+
         if (url == null || url.trim().isEmpty()) {
             currentUrl = null;
             if (mediaPlayer != null) {
-                mediaPlayer.stop();
+                try {
+                    mediaPlayer.stop();
+                } catch (Throwable ignored) {
+                }
             }
             return;
         }
@@ -132,9 +176,13 @@ public class VLCPlayerView extends FrameLayout {
     }
 
     private void startPlayback(String url) {
-        if (libVLC == null || mediaPlayer == null) return;
+        if (isReleased || libVLC == null || mediaPlayer == null) return;
 
         try {
+            if (isAttachedToWindow()) {
+                attachViewsIfNeeded();
+            }
+
             mediaPlayer.stop();
 
             Media media;
@@ -165,30 +213,39 @@ public class VLCPlayerView extends FrameLayout {
 
     public void setPaused(boolean paused) {
         this.isPaused = paused;
-        if (mediaPlayer == null) return;
+        if (isReleased || mediaPlayer == null) return;
 
-        if (paused) {
-            if (mediaPlayer.isPlaying()) {
-                mediaPlayer.pause();
+        try {
+            if (paused) {
+                if (mediaPlayer.isPlaying()) {
+                    mediaPlayer.pause();
+                }
+            } else {
+                if (currentUrl != null && !currentUrl.isEmpty() && !mediaPlayer.isPlaying()) {
+                    mediaPlayer.play();
+                }
             }
-        } else {
-            if (!mediaPlayer.isPlaying()) {
-                mediaPlayer.play();
-            }
+        } catch (Throwable ignored) {
         }
     }
 
     public void setMuted(boolean muted) {
         this.isMuted = muted;
-        if (mediaPlayer != null) {
-            mediaPlayer.setVolume(muted ? 0 : 100);
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                mediaPlayer.setVolume(muted ? 0 : 100);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     public void setRate(float rate) {
         this.playbackRate = rate > 0 ? rate : 1.0f;
-        if (mediaPlayer != null) {
-            mediaPlayer.setRate(this.playbackRate);
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                mediaPlayer.setRate(this.playbackRate);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -198,24 +255,30 @@ public class VLCPlayerView extends FrameLayout {
     }
 
     private void applyResizeMode() {
-        if (mediaPlayer == null) return;
+        if (isReleased || mediaPlayer == null) return;
 
-        if ("cover".equalsIgnoreCase(resizeMode)) {
-            mediaPlayer.setAspectRatio("16:9");
-            mediaPlayer.setScale(0);
-        } else if ("stretch".equalsIgnoreCase(resizeMode)) {
-            mediaPlayer.setAspectRatio(null);
-            mediaPlayer.setScale(1.0f);
-        } else { // "contain" or default
-            mediaPlayer.setAspectRatio(null);
-            mediaPlayer.setScale(0);
+        try {
+            if ("cover".equalsIgnoreCase(resizeMode)) {
+                mediaPlayer.setAspectRatio("16:9");
+                mediaPlayer.setScale(0);
+            } else if ("stretch".equalsIgnoreCase(resizeMode)) {
+                mediaPlayer.setAspectRatio(null);
+                mediaPlayer.setScale(1.0f);
+            } else { // "contain" or default
+                mediaPlayer.setAspectRatio(null);
+                mediaPlayer.setScale(0);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
     public void seekTo(double seconds) {
-        if (mediaPlayer != null) {
-            long targetMs = (long) (seconds * 1000);
-            mediaPlayer.setTime(Math.max(0, targetMs));
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                long targetMs = (long) (seconds * 1000);
+                mediaPlayer.setTime(Math.max(0, targetMs));
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -228,73 +291,91 @@ public class VLCPlayerView extends FrameLayout {
     }
 
     public void selectAudioTrack(int trackId) {
-        if (mediaPlayer != null) {
-            mediaPlayer.setAudioTrack(trackId);
-            emitAudioAndTextTracks();
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                mediaPlayer.setAudioTrack(trackId);
+                emitAudioAndTextTracks();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     public void selectTextTrack(int trackId) {
-        if (mediaPlayer != null) {
-            mediaPlayer.setSpuTrack(trackId);
-            emitAudioAndTextTracks();
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                mediaPlayer.setSpuTrack(trackId);
+                emitAudioAndTextTracks();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     public void disableTextTrack() {
-        if (mediaPlayer != null) {
-            mediaPlayer.setSpuTrack(-1);
-            emitAudioAndTextTracks();
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                mediaPlayer.setSpuTrack(-1);
+                emitAudioAndTextTracks();
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     public void setVolume(float volume) {
-        if (mediaPlayer != null) {
-            int vol = Math.max(0, Math.min(100, (int) (volume * 100)));
-            mediaPlayer.setVolume(isMuted ? 0 : vol);
+        if (!isReleased && mediaPlayer != null) {
+            try {
+                int vol = Math.max(0, Math.min(100, (int) (volume * 100)));
+                mediaPlayer.setVolume(isMuted ? 0 : vol);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
     private void checkAndEmitLoad() {
-        if (mediaPlayer == null || hasLoaded) return;
+        if (isReleased || mediaPlayer == null || hasLoaded) return;
 
-        long lengthMs = mediaPlayer.getLength();
-        if (lengthMs > 0) {
-            hasLoaded = true;
-            double durationSec = lengthMs / 1000.0;
-            double currentSec = mediaPlayer.getTime() / 1000.0;
+        try {
+            long lengthMs = mediaPlayer.getLength();
+            if (lengthMs > 0) {
+                hasLoaded = true;
+                double durationSec = lengthMs / 1000.0;
+                double currentSec = mediaPlayer.getTime() / 1000.0;
 
-            WritableMap map = Arguments.createMap();
-            map.putDouble("duration", durationSec);
-            map.putDouble("currentTime", Math.max(0, currentSec));
+                WritableMap map = Arguments.createMap();
+                map.putDouble("duration", durationSec);
+                map.putDouble("currentTime", Math.max(0, currentSec));
 
-            WritableMap naturalSize = Arguments.createMap();
-            naturalSize.putInt("width", 1920);
-            naturalSize.putInt("height", 1080);
-            naturalSize.putString("orientation", "landscape");
-            map.putMap("naturalSize", naturalSize);
+                WritableMap naturalSize = Arguments.createMap();
+                naturalSize.putInt("width", 1920);
+                naturalSize.putInt("height", 1080);
+                naturalSize.putString("orientation", "landscape");
+                map.putMap("naturalSize", naturalSize);
 
-            map.putArray("audioTracks", getAudioTracksArray());
-            map.putArray("textTracks", getTextTracksArray());
+                map.putArray("audioTracks", getAudioTracksArray());
+                map.putArray("textTracks", getTextTracksArray());
 
-            dispatchEvent("onLoad", map);
+                dispatchEvent("onLoad", map);
+            }
+        } catch (Throwable ignored) {
         }
     }
 
     private void emitProgress(long timeMs) {
-        if (mediaPlayer == null) return;
+        if (isReleased || mediaPlayer == null) return;
 
-        double curSec = Math.max(0, timeMs / 1000.0);
-        long lengthMs = mediaPlayer.getLength();
-        double durSec = lengthMs > 0 ? (lengthMs / 1000.0) : 0;
+        try {
+            double curSec = Math.max(0, timeMs / 1000.0);
+            long lengthMs = mediaPlayer.getLength();
+            double durSec = lengthMs > 0 ? (lengthMs / 1000.0) : 0;
 
-        WritableMap map = Arguments.createMap();
-        map.putDouble("currentTime", curSec);
-        map.putDouble("duration", durSec);
-        map.putDouble("playableDuration", curSec + 30.0);
-        map.putDouble("seekableDuration", durSec);
+            WritableMap map = Arguments.createMap();
+            map.putDouble("currentTime", curSec);
+            map.putDouble("duration", durSec);
+            map.putDouble("playableDuration", curSec + 30.0);
+            map.putDouble("seekableDuration", durSec);
 
-        dispatchEvent("onProgress", map);
+            dispatchEvent("onProgress", map);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void emitBuffer(boolean isBuffering) {
@@ -316,13 +397,14 @@ public class VLCPlayerView extends FrameLayout {
     private void emitError(String message) {
         WritableMap map = Arguments.createMap();
         WritableMap err = Arguments.createMap();
-        err.putString("message", message);
+        err.putString("message", message != null ? message : "Unknown VLC error");
         err.putInt("code", -1);
         map.putMap("error", err);
         dispatchEvent("onError", map);
     }
 
     private void emitAudioAndTextTracks() {
+        if (isReleased || mediaPlayer == null) return;
         WritableMap audioMap = Arguments.createMap();
         audioMap.putArray("audioTracks", getAudioTracksArray());
         dispatchEvent("onAudioTracks", audioMap);
@@ -334,65 +416,83 @@ public class VLCPlayerView extends FrameLayout {
 
     private WritableArray getAudioTracksArray() {
         WritableArray arr = Arguments.createArray();
-        if (mediaPlayer == null) return arr;
+        if (isReleased || mediaPlayer == null) return arr;
 
-        MediaPlayer.TrackDescription[] tracks = mediaPlayer.getAudioTracks();
-        if (tracks != null) {
-            int selected = mediaPlayer.getAudioTrack();
-            for (MediaPlayer.TrackDescription t : tracks) {
-                if (t.id != -1) {
-                    WritableMap m = Arguments.createMap();
-                    m.putInt("index", t.id);
-                    m.putString("title", t.name != null ? t.name : ("Audio Track " + t.id));
-                    m.putString("language", "");
-                    m.putBoolean("selected", t.id == selected);
-                    arr.pushMap(m);
+        try {
+            MediaPlayer.TrackDescription[] tracks = mediaPlayer.getAudioTracks();
+            if (tracks != null) {
+                int selected = mediaPlayer.getAudioTrack();
+                for (MediaPlayer.TrackDescription t : tracks) {
+                    if (t != null && t.id != -1) {
+                        WritableMap m = Arguments.createMap();
+                        m.putInt("index", t.id);
+                        m.putString("title", t.name != null ? t.name : ("Audio Track " + t.id));
+                        m.putString("language", "");
+                        m.putBoolean("selected", t.id == selected);
+                        arr.pushMap(m);
+                    }
                 }
             }
+        } catch (Throwable ignored) {
         }
         return arr;
     }
 
     private WritableArray getTextTracksArray() {
         WritableArray arr = Arguments.createArray();
-        if (mediaPlayer == null) return arr;
+        if (isReleased || mediaPlayer == null) return arr;
 
-        MediaPlayer.TrackDescription[] tracks = mediaPlayer.getSpuTracks();
-        if (tracks != null) {
-            int selected = mediaPlayer.getSpuTrack();
-            for (MediaPlayer.TrackDescription t : tracks) {
-                if (t.id != -1) {
-                    WritableMap m = Arguments.createMap();
-                    m.putInt("index", t.id);
-                    m.putString("title", t.name != null ? t.name : ("Subtitle " + t.id));
-                    m.putString("language", "");
-                    m.putBoolean("selected", t.id == selected);
-                    arr.pushMap(m);
+        try {
+            MediaPlayer.TrackDescription[] tracks = mediaPlayer.getSpuTracks();
+            if (tracks != null) {
+                int selected = mediaPlayer.getSpuTrack();
+                for (MediaPlayer.TrackDescription t : tracks) {
+                    if (t != null && t.id != -1) {
+                        WritableMap m = Arguments.createMap();
+                        m.putInt("index", t.id);
+                        m.putString("title", t.name != null ? t.name : ("Subtitle " + t.id));
+                        m.putString("language", "");
+                        m.putBoolean("selected", t.id == selected);
+                        arr.pushMap(m);
+                    }
                 }
             }
+        } catch (Throwable ignored) {
         }
         return arr;
     }
 
     private void dispatchEvent(String eventName, WritableMap eventData) {
+        if (isReleased) return;
         mainHandler.post(() -> {
+            if (isReleased || getId() <= 0) return;
             Context context = getContext();
             if (context instanceof ReactContext) {
                 try {
                     ((ReactContext) context)
                             .getJSModule(RCTEventEmitter.class)
                             .receiveEvent(getId(), eventName, eventData);
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
             }
         });
     }
 
     public void cleanUp() {
+        isReleased = true;
+        mainHandler.removeCallbacksAndMessages(null);
+
         if (mediaPlayer != null) {
             try {
+                mediaPlayer.setEventListener(null);
+            } catch (Throwable ignored) {
+            }
+            try {
                 mediaPlayer.stop();
-                mediaPlayer.detachViews();
+            } catch (Throwable ignored) {
+            }
+            detachViewsIfNeeded();
+            try {
                 mediaPlayer.release();
             } catch (Throwable ignored) {
             }

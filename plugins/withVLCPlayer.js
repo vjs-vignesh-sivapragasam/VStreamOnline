@@ -153,11 +153,48 @@ const withVLCMainApplication = (config) => {
   });
 };
 
+// ─── 4. Add ProGuard/R8 keep rules for LibVLC and VLC bridge ──────────────────
+
+const withVLCProguardRules = (config) => {
+  return withDangerousMod(config, [
+    'android',
+    async (mod) => {
+      const proguardPath = path.join(
+        mod.modRequest.platformProjectRoot,
+        'app',
+        'proguard-rules.pro'
+      );
+
+      if (!fs.existsSync(proguardPath)) {
+        console.warn('[withVLCPlayer] proguard-rules.pro not found at:', proguardPath);
+        return mod;
+      }
+
+      let contents = fs.readFileSync(proguardPath, 'utf8');
+      const marker = '# LibVLC & VLCPlayerBridge keep rules';
+
+      if (!contents.includes(marker)) {
+        const rules = `
+${marker}
+-keep class org.videolan.** { *; }
+-dontwarn org.videolan.**
+-keep class com.vijayyuvi.vstreamonline.vlc.** { *; }
+`;
+        fs.writeFileSync(proguardPath, contents + rules, 'utf8');
+        console.log('[withVLCPlayer] Added LibVLC ProGuard keep rules to proguard-rules.pro');
+      }
+
+      return mod;
+    },
+  ]);
+};
+
 // ─── Compose ──────────────────────────────────────────────────────────────────
 
 module.exports = (config) => {
   config = withVLCBridgeFiles(config);
   config = withVLCAppBuildGradle(config);
   config = withVLCMainApplication(config);
+  config = withVLCProguardRules(config);
   return config;
 };

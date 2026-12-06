@@ -73,6 +73,11 @@ public class VLCPlayerViewManager extends SimpleViewManager<VLCPlayerView> {
         view.setResizeMode(resizeMode);
     }
 
+    @ReactProp(name = "pictureInPictureEnabled", defaultBoolean = false)
+    public void setPictureInPictureEnabled(VLCPlayerView view, boolean enabled) {
+        // Handled at Activity level / reserved for Android PiP support
+    }
+
     @Nullable
     @Override
     public Map<String, Integer> getCommandsMap() {
@@ -160,6 +165,7 @@ public class VLCPlayerViewManager extends SimpleViewManager<VLCPlayerView> {
                 .put("onReadyForDisplay", MapBuilder.of("registrationName", "onReadyForDisplay"))
                 .put("onAudioTracks", MapBuilder.of("registrationName", "onAudioTracks"))
                 .put("onTextTracks", MapBuilder.of("registrationName", "onTextTracks"))
+                .put("onSubtitleText", MapBuilder.of("registrationName", "onSubtitleText"))
                 .build();
     }
 }
