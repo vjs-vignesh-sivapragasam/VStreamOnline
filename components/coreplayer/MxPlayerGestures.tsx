@@ -123,7 +123,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
           containerWidth > 0
             ? containerWidth
             : Math.max(Dimensions.get('window').width, Dimensions.get('window').height);
-        activeType = locationX < screenW / 2 ? 'brightness' : 'volume';
+        activeType = locationX < screenW / 2 ? 'volume' : 'brightness';
         startVal = activeType === 'brightness' ? brightnessRef.current : (isMutedRef.current ? 0 : volumeRef.current);
         isDragging = false;
       },

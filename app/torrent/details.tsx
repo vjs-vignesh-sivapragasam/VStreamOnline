@@ -31,6 +31,8 @@ import { StorageKeys, storageService } from '@/utils/StorageService';
 import { downloadService, DownloadItem } from '@/services/DownloadService';
 import { myListService } from '@/services/MyListService';
 import { tmdbService, TmdbDetails, TmdbEpisode, TmdbSeason, detectLanguageCode, cleanMovieQuery } from '@/services/TmdbService';
+import { useYouTubePlayer } from '@/contexts/YouTubePlayerContext';
+import { youTubeService } from '@/services/YouTubeService';
 import { DEFAULT_TRACKERS } from '@/clients/stremio';
 import { externalPlayerService } from '@/utils/ExternalPlayerService';
 import { ensureEmbeddedServerRunning } from '@/utils/StremioServerManager';
@@ -352,6 +354,7 @@ const TorrentDetails = () => {
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<any>(null);
   const { theme } = useTheme();
+  const { playVideo } = useYouTubePlayer();
 
   // ── TMDB State ──
   const [tmdbData, setTmdbData] = useState<TmdbDetails | null>(null);
@@ -764,13 +767,15 @@ const TorrentDetails = () => {
         getItemLanguages(it, title).forEach((l) => allVariantLangs.add(l));
       });
       if (allVariantLangs.size > 0) {
-        return Array.from(allVariantLangs);
+      return Array.from(allVariantLangs).sort((a, b) => (a === 'Tamil' ? -1 : b === 'Tamil' ? 1 : 0));
       }
     }
-    return getAllMovieLanguages(title, items, tmdbData?.languages, displayLanguage);
+    const langs = getAllMovieLanguages(title, items, tmdbData?.languages, displayLanguage);
+    return [...langs].sort((a, b) => (a === 'Tamil' ? -1 : b === 'Tamil' ? 1 : 0));
   }, [title, items, tmdbData?.languages, displayLanguage]);
 
   // ── Modal Language Filter State ──
+  const isRetrievingInfo = isTmdbLoading || isLoadingVariants || (isSeries && isLoadingEpisodes);
   const [selectedModalLanguage, setSelectedModalLanguage] = useState<string>('All');
 
   const languageCounts = useMemo(() => {
@@ -811,9 +816,29 @@ const TorrentDetails = () => {
   // ── Trailer Press Handler ──
   const handleTrailerPress = async () => {
     if (await isHapticsSupported()) {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
-    await tmdbService.openYouTubeTrailer(tmdbData?.trailerKey, title);
+    const cleanTitle = getMovieSearchTitle(tmdbData?.title || title);
+    if (tmdbData?.trailerKey) {
+      await playVideo({
+        id: tmdbData.trailerKey,
+        title: `${cleanTitle} - Official Trailer`,
+        channel: 'Trailer',
+        thumbnail: trailerThumbnailUri || `https://img.youtube.com/vi/${tmdbData.trailerKey}/hqdefault.jpg`,
+        duration: '',
+        views: '',
+        published: '',
+      });
+      return;
+    }
+    try {
+      const results = await youTubeService.search(`${cleanTitle} official trailer`);
+      if (results && results.length > 0) {
+        await playVideo(results[0]);
+        return;
+      }
+    } catch {}
+    showAlert('Trailer Unavailable', 'Could not find a trailer for this title.');
   };
 
   // ── Watch Now Handler ──
@@ -1368,19 +1393,19 @@ const TorrentDetails = () => {
           <TouchableOpacity
             style={[
               styles.watchNowBtn,
-              (isLoadingVariants || Boolean(loadingItem) || isStartingPlay) && { opacity: 0.65 },
+              (isRetrievingInfo || Boolean(loadingItem) || isStartingPlay) && { opacity: 0.65 },
             ]}
             onPress={() => handleWatchNow()}
             activeOpacity={0.8}
-            disabled={isLoadingVariants || Boolean(loadingItem) || isStartingPlay}
+            disabled={isRetrievingInfo || Boolean(loadingItem) || isStartingPlay}
           >
-            {isLoadingVariants || loadingItem || isStartingPlay ? (
+            {isRetrievingInfo || loadingItem || isStartingPlay ? (
               <ActivityIndicator size="small" color="#000000" style={{ marginRight: 8 }} />
             ) : (
               <Ionicons name="play" size={20} color="#000000" style={{ marginRight: 8 }} />
             )}
             <Text style={styles.watchNowBtnText}>
-              {isLoadingVariants ? 'Loading...' : loadingItem || isStartingPlay ? 'Starting...' : 'Play'}
+              {isRetrievingInfo ? 'Loading...' : loadingItem || isStartingPlay ? 'Starting...' : 'Play'}
             </Text>
           </TouchableOpacity>
 
@@ -1397,7 +1422,7 @@ const TorrentDetails = () => {
             ]}
             onPress={handleDownloadPress}
             activeOpacity={0.7}
-            disabled={isLoadingVariants}
+            disabled={isRetrievingInfo}
           >
             {hasActiveDownload ? (
               <Ionicons name="arrow-down" size={22} color={theme.primary} />
@@ -1645,6 +1670,81 @@ const TorrentDetails = () => {
             </View>
           </View>
         )}
+
+        {/* ?? Section: Recommended Movies ?? */}
+        {(() => {
+          const recList =
+            tmdbData?.recommended && tmdbData.recommended.length > 0
+              ? tmdbData.recommended
+              : tmdbData?.similar || [];
+          if (recList.length === 0) return null;
+          return (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>
+                {isSeries ? 'Recommended Series' : 'Recommended Movies'}
+              </Text>
+              <FlatList
+                data={recList}
+                keyExtractor={(item) => `rec-${item.id}`}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.recListContent}
+                renderItem={({ item }) => (
+                  <TouchableOpacity
+                    style={styles.recCard}
+                    activeOpacity={0.8}
+                    onPress={async () => {
+                      if (await isHapticsSupported()) {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      }
+                      const recType = isSeries ? 'series' : 'movie';
+                      const syntheticId = `tmdb-${recType}-${item.id}`;
+                      router.push({
+                        pathname: '/torrent/details',
+                        params: {
+                          guid: syntheticId,
+                          groupid: syntheticId,
+                          title: item.title,
+                          poster: item.posterUrl || '',
+                          year: item.year || '',
+                          type: recType,
+                        },
+                      });
+                    }}
+                  >
+                    <View style={styles.recPosterWrap}>
+                      {item.posterUrl ? (
+                        <Image
+                          source={{ uri: item.posterUrl }}
+                          style={styles.recPosterImg}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <View style={styles.recPosterFallback}>
+                          <Ionicons name="film-outline" size={26} color="#555555" />
+                        </View>
+                      )}
+                      {item.voteAverage && item.voteAverage > 0 ? (
+                        <View style={styles.recRatingBadge}>
+                          <Ionicons name="star" size={10} color="#F5C518" />
+                          <Text style={styles.recRatingText}>
+                            {item.voteAverage.toFixed(1)}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text style={styles.recTitle} numberOfLines={2}>
+                      {item.title}
+                    </Text>
+                    {item.year ? (
+                      <Text style={styles.recYear}>{item.year}</Text>
+                    ) : null}
+                  </TouchableOpacity>
+                )}
+              />
+            </View>
+          );
+        })()}
 
         <BottomSpacing space={60} />
       </ScrollView>
@@ -2144,11 +2244,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   movieTitleMain: {
+    fontFamily: Platform.select({
+      ios: 'AvenirNext-Heavy',
+      android: 'sans-serif-black',
+      default: 'sans-serif-black',
+    }),
     fontSize: 32,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#ffffff',
     textAlign: 'center',
-    letterSpacing: 2,
+    letterSpacing: 1.2,
     lineHeight: 38,
     textTransform: 'uppercase',
   },
@@ -3085,6 +3190,61 @@ const styles = StyleSheet.create({
     color: '#8E8E93',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  recListContent: {
+    gap: 12,
+    paddingRight: 16,
+  },
+  recCard: {
+    width: 118,
+  },
+  recPosterWrap: {
+    width: 118,
+    height: 176,
+    borderRadius: 12,
+    overflow: 'hidden',
+    backgroundColor: '#1a1a1f',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    position: 'relative',
+  },
+  recPosterImg: {
+    width: '100%',
+    height: '100%',
+  },
+  recPosterFallback: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recRatingBadge: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  recRatingText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  recTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#e5e5ea',
+    marginTop: 6,
+    lineHeight: 16,
+  },
+  recYear: {
+    fontSize: 11,
+    color: '#8E8E93',
+    marginTop: 2,
   },
   emptyFilterBtn: {
     marginTop: 12,

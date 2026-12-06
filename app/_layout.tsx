@@ -17,7 +17,7 @@ import { startEmbeddedNodeServer } from '@/utils/StremioServerManager';
 import { YouTubePlayerProvider } from '@/contexts/YouTubePlayerContext';
 import { YouTubeWatchOverlay } from '@/components/youtube/YouTubeWatchOverlay';
 import { AppThemeProvider, useTheme } from '@/contexts/ThemeContext';
-import { StreamPlayCinematicSplash } from '@/components/splash/StreamPlayCinematicSplash';
+import { VplexCinematicSplash } from '@/components/splash/VplexCinematicSplash';
 import { StremioKeepAliveKeeper } from '@/components/StremioKeepAliveKeeper';
 import { tamilMVNotificationService } from '@/services/TamilMVNotificationService';
 import { subscriptionService } from '@/services/SubscriptionService';
@@ -137,7 +137,7 @@ export default function RootLayout() {
           <RootLayoutNav />
           {!splashFinished && (
             <SplashErrorBoundary onFallback={handleSplashFinish}>
-              <StreamPlayCinematicSplash
+              <VplexCinematicSplash
                 onAnimationComplete={handleSplashFinish}
               />
             </SplashErrorBoundary>

@@ -20,6 +20,7 @@ import BlurGradientBackground from '@/components/BlurGradientBackground';
 import { useTheme } from '@/contexts/ThemeContext';
 import {
   fetchTamilMVRecentlyAdded,
+  getTamilMVBaseUrlAsync,
   searchTamilMV,
   getPaginationItems,
   GroupedItem,
@@ -681,6 +682,8 @@ const SearchScreen = () => {
     return [];
   });
   const [isLoadingRecent, setIsLoadingRecent]     = useState(false);
+  const [isTamilMvWorking, setIsTamilMvWorking]   = useState(false);
+  const [isRefreshingSearch, setIsRefreshingSearch] = useState(false);
   const [selectedCategory, setSelectedCategory]   = useState<MovieCategoryKey>('all');
 
   const [liveSearchResults, setLiveSearchResults] = useState<GroupedItem[]>([]);
@@ -1069,6 +1072,41 @@ const SearchScreen = () => {
     setRecentPage(1);
   }, []);
 
+  // Check if TamilMV site is reachable; only show Web View & Recently Added if working
+  const checkTamilMvAvailability = useCallback(async () => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    try {
+      const baseUrl = await getTamilMVBaseUrlAsync();
+      const res = await fetch(baseUrl, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { Accept: 'text/html' },
+      });
+      setIsTamilMvWorking(Boolean(res.ok));
+    } catch {
+      setIsTamilMvWorking(false);
+    } finally {
+      clearTimeout(timer);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkTamilMvAvailability();
+  }, [checkTamilMvAvailability]);
+
+  const handlePullToRefresh = useCallback(async () => {
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setIsRefreshingSearch(true);
+    try {
+      await checkTamilMvAvailability();
+    } finally {
+      setIsRefreshingSearch(false);
+    }
+  }, [checkTamilMvAvailability]);
+
   // Ensure Stremio addons (Cinemeta / Torrentio) are initialized on mount for search
   useEffect(() => {
     const installed = addonService.getInstalledAddons();
@@ -1436,7 +1474,53 @@ const SearchScreen = () => {
             <View style={styles.headerTitleCol}>
               <Text style={styles.headerTitle}>Search</Text>
               <Text style={styles.headerSubtitle}>Instant movies, series & streaming catalogs</Text>
-            </View>
+            </View>
+            {isTamilMvWorking && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <TouchableOpacity
+                  style={[
+                    styles.headerAddonPill,
+                    {
+                      backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                      borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.14)',
+                    },
+                  ]}
+                  onPress={handleOpenWebView}
+                  activeOpacity={0.75}
+                  accessibilityLabel="Web View"
+                >
+                  <Ionicons name="globe-outline" size={14} color={theme.primaryLight || theme.primary} />
+                  <Text style={styles.headerAddonPillText}>Web View</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.headerAddonPill,
+                    {
+                      backgroundColor: showRecentlyAdded ? theme.primary : 'rgba(255, 255, 255, 0.07)',
+                      borderColor: showRecentlyAdded ? theme.primary : (theme.cardBorder || 'rgba(255, 255, 255, 0.14)'),
+                    },
+                  ]}
+                  onPress={handleRecentlyAddedPress}
+                  activeOpacity={0.75}
+                  disabled={isLoadingRecent}
+                  accessibilityLabel="Recently Added"
+                >
+                  {isLoadingRecent ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Ionicons
+                      name="time-outline"
+                      size={14}
+                      color={showRecentlyAdded ? '#000000' : (theme.primaryLight || theme.primary)}
+                    />
+                  )}
+                  <Text style={[styles.headerAddonPillText, showRecentlyAdded && { color: '#000000' }]}>
+                    Recent
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         </Animated.View>
       )}
@@ -2348,8 +2432,23 @@ const SearchScreen = () => {
           <BottomSpacing space={60} />
         </ScrollView>
       ) : (
-        /* 4. Idle / Initial State: Static No-Scroll Quick Chips + Animated Streaming Platforms Grid */
-        <View style={[styles.contentContainer, styles.exploreScrollContent]}>
+        /* 4. Idle / Initial State: Quick Chips + Animated Streaming Platforms Grid with Pull-to-Refresh */
+        <ScrollView
+          style={styles.contentContainer}
+          contentContainerStyle={[styles.exploreScrollContent, { flexGrow: 1 }]}
+          showsVerticalScrollIndicator={false}
+          alwaysBounceVertical={true}
+          overScrollMode="always"
+          keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefreshingSearch}
+              onRefresh={handlePullToRefresh}
+              tintColor={theme.primary}
+              colors={[theme.primary]}
+            />
+          }
+        >
           {/* Quick Trending Search Chips (Wrapped, No Scroll) */}
           <Animated.View entering={FadeInUp.delay(40).duration(340)} style={styles.quickChipsSection}>
             <View style={styles.quickChipsRow}>
@@ -2389,7 +2488,7 @@ const SearchScreen = () => {
               ))}
             </View>
           </View>
-        </View>
+        </ScrollView>
       )}
     </SafeAreaView>
   );

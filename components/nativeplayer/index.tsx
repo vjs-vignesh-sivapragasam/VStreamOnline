@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { TouchableOpacity, Modal, Animated, Platform, Dimensions, UIManager, useWindowDimensions, AppState } from "react-native";
+import { TouchableOpacity, Modal, Animated, Platform, Dimensions, UIManager, useWindowDimensions, AppState, ScrollView, StyleSheet } from "react-native";
 import Video, { OnLoadData, OnProgressData, VideoRef, OnBufferData, ResizeMode, SelectedTrack } from "react-native-video";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { MenuComponentRef, MenuView } from '@react-native-menu/menu';
@@ -125,6 +125,8 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     const [hasRenderedVideo, setHasRenderedVideo] = useState(false);
     const { width: windowWidth, height: windowHeight } = useWindowDimensions();
     const [availableVideoTracks, setAvailableVideoTracks] = useState<any[]>([]);
+    const [selectedVideoTrack, setSelectedVideoTrack] = useState<'auto' | number>('auto');
+    const [activePickerModal, setActivePickerModal] = useState<'audio' | 'resolution' | 'fit' | null>(null);
     const [videoTrackChecked, setVideoTrackChecked] = useState(false);
     const [playerRemountKey, setPlayerRemountKey] = useState(0);
     const [containerDimensions, setContainerDimensions] = useState<{ width: number; height: number }>(() => {
@@ -793,8 +795,34 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                         color={settings.isMuted || volume === 0 ? "#ff4444" : "white"}
                                     />
                                 </TouchableOpacity>
-                                <TouchableOpacity style={styles.controlButton} onPress={cycleContentFit}>
+                                <TouchableOpacity
+                                    style={styles.controlButton}
+                                    onPress={() => {
+                                        showControlsTemporarily();
+                                        setActivePickerModal('fit');
+                                    }}
+                                >
                                     <MaterialIcons name={getContentFitIcon()} size={24} color="white" />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={[styles.controlButton, { flexDirection: 'row', alignItems: 'center', gap: 3 }]}
+                                    onPress={() => {
+                                        showControlsTemporarily();
+                                        setActivePickerModal('resolution');
+                                    }}
+                                >
+                                    <MaterialIcons name="high-quality" size={23} color="white" />
+                                    <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '700' }}>
+                                        {selectedVideoTrack === 'auto'
+                                            ? 'AUTO'
+                                            : (() => {
+                                                  const t = availableVideoTracks.find(
+                                                      (vt, idx) => (vt.index ?? idx) === selectedVideoTrack
+                                                  );
+                                                  return t?.height ? `${t.height}p` : 'HD';
+                                              })()}
+                                    </Text>
                                 </TouchableOpacity>
                                 {Platform.OS !== 'web' && (
                                     <TouchableOpacity
@@ -810,25 +838,15 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                     </TouchableOpacity>
                                 )}
 
-                                {availableAudioTracks.length > 0 && (
-                                    <MenuWrapper
-                                        style={{ zIndex: 1000 }}
-                                        title="Audio Track"
-                                        ref={audioMenuRef}
-                                        onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                        actions={audioActions}
-                                        shouldOpenOnLongPress={false}
-                                        themeVariant="dark"
-                                        onOpenMenu={handleMenuOpen}
-                                        onCloseMenu={handleMenuClose}
-                                    >
-                                        <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                            if (Platform.OS === 'android') audioMenuRef.current?.show();
-                                        }}>
-                                            <MaterialIcons name="multitrack-audio" size={24} color="white" />
-                                        </TouchableOpacity>
-                                    </MenuWrapper>
-                                )}
+                                <TouchableOpacity
+                                    style={styles.controlButton}
+                                    onPress={() => {
+                                        showControlsTemporarily();
+                                        setActivePickerModal('audio');
+                                    }}
+                                >
+                                    <MaterialIcons name="multitrack-audio" size={24} color="white" />
+                                </TouchableOpacity>
 
                                 {availableTextTracks.length > 0 && (
                                     <MenuWrapper
@@ -939,6 +957,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 onVideoTracks={handleVideoTracks}
                 progressUpdateInterval={250}
                 selectedAudioTrack={selectedAudioTrack >= 0 ? { type: 'index', value: selectedAudioTrack } as SelectedTrack : undefined}
+                selectedVideoTrack={selectedVideoTrack === 'auto' ? undefined : ({ type: 'index', value: selectedVideoTrack } as any)}
                 selectedTextTrack={videoSelectedTextTrack}
                 controls={isFullscreen}
                 controlsStyles={nativeControlsStyles}
@@ -960,6 +979,15 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 }}
             />
 
+            {/* Visual Brightness Dimming Overlay controlled by right-side swipe gesture */}
+            <View
+                pointerEvents="none"
+                style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: '#000000', opacity: Math.max(0, Math.min(0.82, 1 - brightness)) },
+                ]}
+            />
+
             <ArtworkBackground
                 artwork={artwork}
                 isBuffering={playerState.isBuffering}
@@ -977,6 +1005,290 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
             />
             {/* In-app controls overlay */}
             {renderControlsOverlay()}
+
+            {/* Enhanced Audio / Resolution / Screen Fit Modal */}
+            {activePickerModal !== null && (
+            <Modal
+                visible={true}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setActivePickerModal(null)}
+            >
+                <TouchableOpacity
+                    style={pickerStyles.backdrop}
+                    activeOpacity={1}
+                    onPress={() => setActivePickerModal(null)}
+                >
+                    <TouchableOpacity activeOpacity={1} style={pickerStyles.sheet}>
+                        <View style={pickerStyles.header}>
+                            <Text style={pickerStyles.title}>
+                                {activePickerModal === 'audio'
+                                    ? 'Audio Track'
+                                    : activePickerModal === 'resolution'
+                                    ? 'Video Resolution'
+                                    : 'Screen Fit'}
+                            </Text>
+                            <TouchableOpacity onPress={() => setActivePickerModal(null)} hitSlop={8}>
+                                <Ionicons name="close" size={22} color="#ffffff" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView style={pickerStyles.list} showsVerticalScrollIndicator={false}>
+                            {activePickerModal === 'audio' && (
+                                <>
+                                    <TouchableOpacity
+                                        style={[pickerStyles.option, selectedAudioTrack === -1 && pickerStyles.optionActive]}
+                                        onPress={() => {
+                                            handleAudioSelect(-1);
+                                            setActivePickerModal(null);
+                                        }}
+                                    >
+                                        <View style={pickerStyles.optionLeft}>
+                                            <Text style={pickerStyles.optionTitle}>Auto / Default</Text>
+                                            <Text style={pickerStyles.optionSub}>Let player choose default audio</Text>
+                                        </View>
+                                        {selectedAudioTrack === -1 && (
+                                            <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                        )}
+                                    </TouchableOpacity>
+
+                                    {availableAudioTracks.length === 0 ? (
+                                        <Text style={pickerStyles.emptyText}>
+                                            Only default audio track detected in this video.
+                                        </Text>
+                                    ) : (
+                                        availableAudioTracks.map((track, idx) => {
+                                            const trackIdx = track.index ?? idx;
+                                            const isSelected = selectedAudioTrack === trackIdx;
+                                            const lang = track.language ? String(track.language).toUpperCase() : '';
+                                            const label = track.title || track.name || (lang ? `Audio ${idx + 1} (${lang})` : `Audio Track ${idx + 1}`);
+                                            const meta = [lang, track.type, track.channels ? `${track.channels}ch` : '']
+                                                .filter(Boolean)
+                                                .join(' ? ');
+                                            return (
+                                                <TouchableOpacity
+                                                    key={`audio-${trackIdx}-${idx}`}
+                                                    style={[pickerStyles.option, isSelected && pickerStyles.optionActive]}
+                                                    onPress={() => {
+                                                        handleAudioSelect(trackIdx);
+                                                        setActivePickerModal(null);
+                                                    }}
+                                                >
+                                                    <View style={pickerStyles.optionLeft}>
+                                                        <Text style={pickerStyles.optionTitle}>{label}</Text>
+                                                        {meta ? <Text style={pickerStyles.optionSub}>{meta}</Text> : null}
+                                                    </View>
+                                                    {isSelected && (
+                                                        <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                                    )}
+                                                </TouchableOpacity>
+                                            );
+                                        })
+                                    )}
+                                </>
+                            )}
+
+                            {activePickerModal === 'resolution' && (
+                                <>
+                                    <TouchableOpacity
+                                        style={[pickerStyles.option, selectedVideoTrack === 'auto' && pickerStyles.optionActive]}
+                                        onPress={() => {
+                                            setSelectedVideoTrack('auto');
+                                            setActivePickerModal(null);
+                                        }}
+                                    >
+                                        <View style={pickerStyles.optionLeft}>
+                                            <Text style={pickerStyles.optionTitle}>Auto (Best Available)</Text>
+                                            <Text style={pickerStyles.optionSub}>Adaptive quality based on video source</Text>
+                                        </View>
+                                        {selectedVideoTrack === 'auto' && (
+                                            <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                        )}
+                                    </TouchableOpacity>
+
+                                    {[...availableVideoTracks]
+                                        .map((vt, idx) => ({ ...vt, _idx: vt.index ?? idx }))
+                                        .sort((a, b) => (b.height || 0) - (a.height || 0))
+                                        .map((vt) => {
+                                            const isSelected = selectedVideoTrack === vt._idx;
+                                            const resLabel = vt.height
+                                                ? `${vt.height}p${vt.height >= 2160 ? ' (4K)' : vt.height >= 1080 ? ' (FHD)' : vt.height >= 720 ? ' (HD)' : ''}`
+                                                : `Track ${vt._idx + 1}`;
+                                            const bitrate = vt.bitrate ? `${(vt.bitrate / 1000000).toFixed(1)} Mbps` : '';
+                                            const dims = vt.width && vt.height ? `${vt.width}?${vt.height}` : '';
+                                            const sub = [dims, bitrate, vt.codecs].filter(Boolean).join(' ? ');
+                                            return (
+                                                <TouchableOpacity
+                                                    key={`res-${vt._idx}`}
+                                                    style={[pickerStyles.option, isSelected && pickerStyles.optionActive]}
+                                                    onPress={() => {
+                                                        setSelectedVideoTrack(vt._idx);
+                                                        setActivePickerModal(null);
+                                                    }}
+                                                >
+                                                    <View style={pickerStyles.optionLeft}>
+                                                        <Text style={pickerStyles.optionTitle}>{resLabel}</Text>
+                                                        {sub ? <Text style={pickerStyles.optionSub}>{sub}</Text> : null}
+                                                    </View>
+                                                    {isSelected && (
+                                                        <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                                    )}
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+
+                                    {streams && streams.length > 1 && (
+                                        <>
+                                            <Text style={pickerStyles.sectionDivider}>Available Stream Sources</Text>
+                                            {streams.map((st: any, idx: number) => {
+                                                const isCurr = idx === currentStreamIndex;
+                                                return (
+                                                    <TouchableOpacity
+                                                        key={`stream-src-${idx}`}
+                                                        style={[pickerStyles.option, isCurr && pickerStyles.optionActive]}
+                                                        onPress={() => {
+                                                            handleStreamSelect(idx);
+                                                            setActivePickerModal(null);
+                                                        }}
+                                                    >
+                                                        <View style={pickerStyles.optionLeft}>
+                                                            <Text style={pickerStyles.optionTitle} numberOfLines={1}>
+                                                                {st.name || st.title || `Stream ${idx + 1}`}
+                                                            </Text>
+                                                            {st.title && st.name ? (
+                                                                <Text style={pickerStyles.optionSub} numberOfLines={1}>{st.title}</Text>
+                                                            ) : null}
+                                                        </View>
+                                                        {isCurr && (
+                                                            <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                                        )}
+                                                    </TouchableOpacity>
+                                                );
+                                            })}
+                                        </>
+                                    )}
+                                </>
+                            )}
+
+                            {activePickerModal === 'fit' && (
+                                <>
+                                    {(
+                                        [
+                                            { mode: ResizeMode.CONTAIN, label: 'Fit Screen (Original)', desc: 'Preserve original aspect ratio without cropping' },
+                                            { mode: ResizeMode.COVER, label: 'Fill / Zoom Crop', desc: 'Fill the entire screen by cropping edges' },
+                                            { mode: ResizeMode.STRETCH, label: 'Stretch to Screen', desc: 'Stretch video to match screen dimensions' },
+                                        ] as const
+                                    ).map((item) => {
+                                        const isSelected = contentFit === item.mode;
+                                        return (
+                                            <TouchableOpacity
+                                                key={item.mode}
+                                                style={[pickerStyles.option, isSelected && pickerStyles.optionActive]}
+                                                onPress={() => {
+                                                    setContentFit(item.mode);
+                                                    showContentFitLabelTemporarily();
+                                                    setActivePickerModal(null);
+                                                }}
+                                            >
+                                                <View style={pickerStyles.optionLeft}>
+                                                    <Text style={pickerStyles.optionTitle}>{item.label}</Text>
+                                                    <Text style={pickerStyles.optionSub}>{item.desc}</Text>
+                                                </View>
+                                                {isSelected && (
+                                                    <Ionicons name="checkmark-circle" size={20} color="#30D158" />
+                                                )}
+                                            </TouchableOpacity>
+                                        );
+                                    })}
+                                </>
+                            )}
+                        </ScrollView>
+                    </TouchableOpacity>
+                </TouchableOpacity>
+            </Modal>
+            )}
         </View>
     );
 };
+
+const pickerStyles = StyleSheet.create({
+    backdrop: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.72)',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: 20,
+    },
+    sheet: {
+        width: '100%',
+        maxWidth: 420,
+        maxHeight: '75%',
+        backgroundColor: '#14141C',
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.12)',
+        padding: 16,
+    },
+    header: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginBottom: 12,
+        paddingBottom: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: 'rgba(255, 255, 255, 0.08)',
+    },
+    title: {
+        fontSize: 17,
+        fontWeight: '800',
+        color: '#ffffff',
+    },
+    list: {
+        maxHeight: 340,
+    },
+    option: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        borderRadius: 12,
+        marginBottom: 6,
+        backgroundColor: 'rgba(255, 255, 255, 0.04)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.06)',
+    },
+    optionActive: {
+        backgroundColor: 'rgba(48, 209, 88, 0.12)',
+        borderColor: 'rgba(48, 209, 88, 0.45)',
+    },
+    optionLeft: {
+        flex: 1,
+        paddingRight: 10,
+    },
+    optionTitle: {
+        fontSize: 14,
+        fontWeight: '700',
+        color: '#ffffff',
+    },
+    optionSub: {
+        fontSize: 11.5,
+        color: '#8E8E93',
+        marginTop: 2,
+    },
+    emptyText: {
+        fontSize: 13,
+        color: '#8E8E93',
+        textAlign: 'center',
+        paddingVertical: 16,
+    },
+    sectionDivider: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#8E8E93',
+        marginTop: 10,
+        marginBottom: 8,
+        textTransform: 'uppercase',
+        letterSpacing: 0.6,
+    },
+});
