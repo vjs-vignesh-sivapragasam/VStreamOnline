@@ -721,27 +721,6 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
         {/* 1. Deep Cinematic Dark Backdrop */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#08080a' }]} />
 
-        {/* 2. Soft Golden Radial Aura behind logo */}
-        <Animated.View
-          style={[
-            styles.radialAuraWrap,
-            {
-              opacity: auraOpacity,
-              transform: [{ scale: auraScale }],
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <LinearGradient
-            colors={[
-              'rgba(229, 168, 50, 0.18)',
-              'rgba(229, 168, 50, 0.08)',
-              'rgba(229, 168, 50, 0.02)',
-              'transparent',
-            ]}
-            style={styles.radialAura}
-          />
-        </Animated.View>
 
         {/* 3. Opening Golden-Amber Light Streak */}
         <Animated.View
