@@ -65,6 +65,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     currentStreamIndex = 0,
     onStreamChange,
     torrentBufferProgress,
+    torrentBufferText,
 }) => {
     const videoRef = useRef<VideoRef>(null);
     const shouldAutoHideControls = useRef(true);
@@ -641,6 +642,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 isBuffering={playerState.isBuffering}
                 hasStartedPlaying={playerState.isReady}
                 bufferProgress={effectiveBufferPct}
+                bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
             />
 
             <WaitingLobby
@@ -648,6 +650,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 isBuffering={playerState.isBuffering}
                 opacity={bufferOpacity}
                 bufferProgress={effectiveBufferPct}
+                bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
             />
 
             <TouchableOpacity style={styles.touchArea} activeOpacity={1} onPress={handleOverlayPress} />

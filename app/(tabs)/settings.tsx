@@ -18,6 +18,7 @@ import BottomSpacing from '@/components/BottomSpacing';
 import Constants from 'expo-constants';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ThemeSelector } from '@/components/settings/ThemeSelector';
 import { StorageCleanupCard } from '@/components/settings/StorageCleanupCard';
@@ -115,6 +116,11 @@ const SettingsScreen = () => {
   const [notifEnabled, setNotifEnabled] = useState(false);
   const [screenKeepAwake, setScreenKeepAwake] = useState(true);
   const [addonsCount, setAddonsCount] = useState(() => addonService.getEnabledAddons().length);
+  const [deviceSummary, setDeviceSummary] = useState<{
+    total: number;
+    subscribed: number;
+    trial: number;
+  } | null>(null);
 
   const loadDataStats = useCallback(async (force = false) => {
     try {
@@ -133,6 +139,35 @@ const SettingsScreen = () => {
       setAddonsCount(addonService.getEnabledAddons().length);
 
       // 2. Defer heavy I/O calculation until after tab transition completes
+      const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim().replace(/\/$/, '');
+      const anonKey = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+      if (url && anonKey) {
+        fetch(`${url}/rest/v1/deviceDetails?select=device_id,is_subscribed,trial_ends_at`, {
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${anonKey}`,
+            Accept: 'application/json',
+          },
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((rows) => {
+            if (Array.isArray(rows)) {
+              const now = Date.now();
+              let subscribed = 0;
+              let trial = 0;
+              for (const row of rows) {
+                if (row?.is_subscribed) {
+                  subscribed += 1;
+                } else if (row?.trial_ends_at && new Date(row.trial_ends_at).getTime() > now) {
+                  trial += 1;
+                }
+              }
+              setDeviceSummary({ total: rows.length, subscribed, trial });
+            }
+          })
+          .catch(() => {});
+      }
+
       const timer = setTimeout(() => {
         loadDataStats();
       }, 100);
@@ -184,6 +219,69 @@ const SettingsScreen = () => {
         contentContainerStyle={styles.scrollViewContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Subscribers Banner Card */}
+        <TouchableOpacity
+          activeOpacity={0.86}
+          onPress={() => onSettingsItemPress('/settings/subscribers')}
+          style={styles.deviceCardWrapper}
+        >
+          <LinearGradient
+            colors={['rgba(16, 185, 129, 0.15)', 'rgba(59, 130, 246, 0.09)', 'rgba(18, 20, 28, 0.96)']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.deviceCardGradient}
+          >
+            <View style={styles.deviceCardHeader}>
+              <View style={styles.deviceCardTitleRow}>
+                <LinearGradient
+                  colors={['#10B981', '#3B82F6']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.deviceCardIconBadge}
+                >
+                  <Ionicons name="people" size={20} color="#FFFFFF" />
+                </LinearGradient>
+                <View style={styles.deviceCardTextCol}>
+                  <Text style={styles.deviceCardTitle}>Subscribers</Text>
+                  <Text style={styles.deviceCardSubtitle} numberOfLines={1}>
+                    Devices, plans & promo passes
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.deviceViewAllPill}>
+                <Text style={styles.deviceViewAllText}>
+                  {deviceSummary ? `${deviceSummary.total} ${deviceSummary.total === 1 ? 'Device' : 'Devices'}` : 'Open'}
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.8)" />
+              </View>
+            </View>
+
+            <View style={styles.subStatusChipsRow}>
+              <View style={[styles.subStatusChip, { borderColor: 'rgba(48, 209, 88, 0.28)', backgroundColor: 'rgba(48, 209, 88, 0.10)' }]}>
+                <View style={[styles.subChipDot, { backgroundColor: '#30D158' }]} />
+                <Text style={[styles.subChipText, { color: '#30D158' }]}>
+                  {deviceSummary ? deviceSummary.subscribed : '--'} Paid
+                </Text>
+              </View>
+
+              <View style={[styles.subStatusChip, { borderColor: 'rgba(10, 132, 255, 0.28)', backgroundColor: 'rgba(10, 132, 255, 0.10)' }]}>
+                <View style={[styles.subChipDot, { backgroundColor: '#0A84FF' }]} />
+                <Text style={[styles.subChipText, { color: '#0A84FF' }]}>
+                  {deviceSummary ? deviceSummary.trial : '--'} Trial
+                </Text>
+              </View>
+
+              <View style={[styles.subStatusChip, { borderColor: 'rgba(255, 69, 58, 0.28)', backgroundColor: 'rgba(255, 69, 58, 0.10)' }]}>
+                <View style={[styles.subChipDot, { backgroundColor: '#FF453A' }]} />
+                <Text style={[styles.subChipText, { color: '#FF453A' }]}>
+                  {deviceSummary ? Math.max(0, deviceSummary.total - deviceSummary.subscribed - deviceSummary.trial) : '--'} Ended
+                </Text>
+              </View>
+            </View>
+          </LinearGradient>
+        </TouchableOpacity>
+
         {/* Primary Settings Card */}
         <View style={styles.settingsGroup}>
           <SettingItem
@@ -236,7 +334,7 @@ const SettingsScreen = () => {
           />
         </View>
 
-        {/* Highlighted Support Card */}
+        {/* Support & About Group */}
         <View style={styles.settingsGroup}>
           <SettingItem
             title="Buy Me a Coffee"
@@ -247,22 +345,6 @@ const SettingsScreen = () => {
             chevronColor="#FF9F0A"
             onPress={() => onSettingsItemPress('/settings/coffee')}
           />
-        </View>
-
-        {/* Admin Only Card */}
-        <View style={styles.settingsGroup}>
-          <SettingItem
-            title="Subscribers Details"
-            icon="shield-checkmark-outline"
-            iconColor="#FF9F0A"
-            valueText="Admin Only"
-            valueColor="#FF9F0A"
-            onPress={() => onSettingsItemPress('/settings/subscribers')}
-          />
-        </View>
-
-        {/* System & About Card */}
-        <View style={styles.settingsGroup}>
           <SettingItem
             title="About Us"
             icon="information-circle-outline"
@@ -509,6 +591,174 @@ const styles = StyleSheet.create({
   },
   popupScrollContent: {
     paddingBottom: 24,
+  },
+  deviceCardWrapper: {
+    marginBottom: 18,
+    borderRadius: 20,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  deviceCardGradient: {
+    padding: 16,
+    position: 'relative',
+    overflow: 'hidden',
+  },
+  deviceCardGlow: {
+    position: 'absolute',
+    top: -40,
+    right: -30,
+    width: 130,
+    height: 130,
+    borderRadius: 65,
+  },
+  deviceCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  deviceCardTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+    gap: 12,
+  },
+  deviceCardIconBadge: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deviceCardTextCol: {
+    flex: 1,
+  },
+  deviceCardTitleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  deviceCardTitle: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  deviceLivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    backgroundColor: 'rgba(48, 209, 88, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(48, 209, 88, 0.35)',
+  },
+  deviceLiveDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#30D158',
+  },
+  deviceLiveText: {
+    color: '#30D158',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+  },
+  deviceCardSubtitle: {
+    color: 'rgba(255, 255, 255, 0.58)',
+    fontSize: 12,
+    marginTop: 3,
+  },
+  deviceViewAllPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.09)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    marginLeft: 8,
+  },
+  deviceViewAllText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  deviceRatioTrack: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    flexDirection: 'row',
+    overflow: 'hidden',
+    marginBottom: 12,
+    gap: 2,
+  },
+  deviceRatioSegment: {
+    height: '100%',
+    borderRadius: 2,
+  },
+  deviceStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  deviceStatTile: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  deviceStatIconCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deviceStatLabel: {
+    color: '#A1A1AA',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  deviceStatValue: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    lineHeight: 19,
+  },
+  subStatusChipsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  subStatusChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  subChipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  subChipText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
 });
 

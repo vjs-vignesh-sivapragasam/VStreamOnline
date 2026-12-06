@@ -319,6 +319,8 @@ export interface PaginatedCategoryViewProps {
   category: Category;
   title: string;
   onBack?: () => void;
+  initialGroups?: GroupedItem[];
+  customLoadPage?: (page: number) => Promise<{ items: GroupedItem[]; totalPages: number }>;
 }
 
 export default function PaginatedCategoryView({
@@ -326,13 +328,66 @@ export default function PaginatedCategoryView({
   category,
   title,
   onBack,
+  initialGroups,
+  customLoadPage,
 }: PaginatedCategoryViewProps) {
   const { theme } = useTheme();
-  const { items, currentPage, totalPages, loading, error, goToPage, refresh } =
-    useTamilMVPaginated(language, category, 1);
+  const tamilMv = useTamilMVPaginated(language, category, 1);
+
+  const [customItems, setCustomItems] = useState<GroupedItem[]>(initialGroups || []);
+  const [customPage, setCustomPage] = useState(1);
+  const [customTotalPages, setCustomTotalPages] = useState(1);
+  const [customLoading, setCustomLoading] = useState(false);
+  const [customError, setCustomError] = useState<string | null>(null);
+
+  const loadCustom = useCallback(
+    async (page: number) => {
+      if (!customLoadPage) return;
+      setCustomLoading(true);
+      setCustomError(null);
+      try {
+        const res = await customLoadPage(page);
+        setCustomItems(res.items || []);
+        setCustomTotalPages(Math.max(1, res.totalPages || 1));
+        setCustomPage(page);
+      } catch (err: any) {
+        setCustomError(err?.message || 'Failed to load items');
+      } finally {
+        setCustomLoading(false);
+      }
+    },
+    [customLoadPage]
+  );
+
+  useEffect(() => {
+    if (customLoadPage) {
+      loadCustom(1);
+    }
+  }, [customLoadPage, loadCustom]);
+
+  const items = customLoadPage ? customItems : tamilMv.items;
+  const currentPage = customLoadPage ? customPage : tamilMv.currentPage;
+  const totalPages = customLoadPage ? customTotalPages : tamilMv.totalPages;
+  const loading = customLoadPage ? customLoading : tamilMv.loading;
+  const error = customLoadPage ? customError : tamilMv.error;
+  const goToPage = customLoadPage ? loadCustom : tamilMv.goToPage;
+  const refresh = customLoadPage ? () => loadCustom(customPage) : tamilMv.refresh;
 
   const [jumpModalVisible, setJumpModalVisible] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
   const flatListRef = useRef<FlatList>(null);
+
+  const filteredItems = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((g) => {
+      const name = (g.name || '').toLowerCase();
+      const year = (g.year || '').toString().toLowerCase();
+      const itemMatch = g.items?.some((i) => (i.title || '').toLowerCase().includes(q));
+      return name.includes(q) || year.includes(q) || itemMatch;
+    });
+  }, [items, searchQuery]);
 
   const { width } = useWindowDimensions();
   const numColumns = 3;
@@ -407,8 +462,53 @@ export default function PaginatedCategoryView({
               PAGE {currentPage} OF {totalPages}
             </Text>
           </View>
+          <TouchableOpacity
+            style={[
+              styles.headerSearchBtn,
+              {
+                backgroundColor: searchOpen ? theme.primary : 'rgba(255, 255, 255, 0.08)',
+                borderColor: searchOpen ? theme.primary : 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
+            onPress={() => {
+              if (searchOpen) {
+                setSearchQuery('');
+                setSearchOpen(false);
+              } else {
+                setSearchOpen(true);
+              }
+            }}
+            activeOpacity={0.75}
+            accessibilityLabel={searchOpen ? 'Close search' : 'Search category'}
+          >
+            <Ionicons name={searchOpen ? 'close' : 'search-outline'} size={17} color="#ffffff" />
+          </TouchableOpacity>
         </View>
       </View>
+
+      {searchOpen && (
+        <View style={styles.inlineSearchWrap}>
+          <View style={[styles.inlineSearchBox, { borderColor: searchQuery ? theme.primary : 'rgba(255, 255, 255, 0.14)' }]}>
+            <Ionicons name="search-outline" size={17} color="#8E8E93" style={{ marginRight: 8 }} />
+            <TextInput
+              autoFocus
+              style={styles.inlineSearchInput}
+              placeholder={`Filter ${title}...`}
+              placeholderTextColor="#6E6E73"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              returnKeyType="search"
+              autoCorrect={false}
+              autoCapitalize="none"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={8}>
+                <Ionicons name="close-circle" size={18} color="#8E8E93" />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
 
       {loading && items.length === 0 ? (
         <View style={styles.centered}>
@@ -426,7 +526,7 @@ export default function PaginatedCategoryView({
       ) : (
         <FlatList
           ref={flatListRef}
-          data={items}
+          data={filteredItems}
           keyExtractor={(item, index) => `${item.name}-${currentPage}-${index}`}
           numColumns={numColumns}
           contentContainerStyle={styles.listContent}
@@ -443,9 +543,9 @@ export default function PaginatedCategoryView({
           ListHeaderComponent={
             <View style={styles.headerTitleWrap}>
               <Text style={styles.screenTitle}>{title}</Text>
-              {items.length > 0 && (
+              {filteredItems.length > 0 && (
                 <Text style={styles.headerCountText}>
-                  {items.length} titles available
+                  {filteredItems.length} titles available
                 </Text>
               )}
             </View>
@@ -529,6 +629,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  headerSearchBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineSearchWrap: {
+    paddingHorizontal: 15,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  inlineSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderRadius: 12,
+    borderWidth: 1,
+    height: 42,
+    paddingHorizontal: 12,
+  },
+  inlineSearchInput: {
+    flex: 1,
+    color: '#ffffff',
+    fontSize: 14,
+    paddingVertical: 0,
   },
   headerBadge: {
     backgroundColor: 'rgba(83, 90, 255, 0.18)',

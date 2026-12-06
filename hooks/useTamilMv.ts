@@ -8,9 +8,10 @@ const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
 // ─── Base URL & Constants ─────────────────────────────────────────────────────
 
-export const DEFAULT_TAMILMV_BASE_URL = 'https://www.1tamilmv.ceo';
+export const DEFAULT_TAMILMV_BASE_URL = 'https://www.1tamilmv.fr';
 
 export const KNOWN_TAMILMV_MIRRORS = [
+  'https://www.1tamilmv.fr',
   'https://www.1tamilmv.ceo',
   'https://www.1tamilmv.solar',
   'https://www.1tamilmv.insure',
@@ -20,6 +21,106 @@ export const KNOWN_TAMILMV_MIRRORS = [
   'https://www.1tamilmv.click',
   'https://www.1tamilmv.cloud',
 ];
+
+const STALE_OR_DEAD_DOMAINS = new Set([
+  'https://www.1tamilmv.io',
+  'https://1tamilmv.io',
+  'https://www.1tamilmv.click',
+  'https://1tamilmv.click',
+  'https://www.1tamilmv.cloud',
+  'https://1tamilmv.cloud',
+  'https://www.1tamilmv.vip',
+  'https://1tamilmv.vip',
+  'https://www.1tamilmv.me',
+  'https://1tamilmv.me',
+  'https://www.1tamilmv.pro',
+  'https://1tamilmv.pro',
+  'https://www.1tamilmv.life',
+  'https://1tamilmv.life',
+  'https://www.1tamilmv.com',
+  'https://1tamilmv.com',
+  'https://www.1tamilmv.rocks',
+  'https://1tamilmv.rocks',
+  'https://www.1tamilmv.capital',
+  'https://1tamilmv.capital',
+  'https://www.1tamilmv.pm',
+  'https://1tamilmv.pm',
+  'https://www.1tamilmv.yt',
+  'https://1tamilmv.yt',
+  'https://www.1tamilmv.mx',
+  'https://1tamilmv.mx',
+  'https://www.1tamilmv.live',
+  'https://1tamilmv.live',
+  'https://www.1tamilmv.tf',
+  'https://1tamilmv.tf',
+  'https://www.1tamilmv.style',
+  'https://1tamilmv.style',
+  'https://www.1tamilmv.cards',
+  'https://1tamilmv.cards',
+  'https://www.1tamilmv.pizza',
+  'https://1tamilmv.pizza',
+  'https://www.1tamilmv.fi',
+  'https://1tamilmv.fi',
+]);
+
+/**
+ * Normalizes user-input or scraped TamilMV URLs:
+ * 1. Automatically upgrades http:// to https:// (Indian ISPs intercept port 80 cleartext HTTP with High Court deny pages).
+ * 2. Adds https:// if protocol is missing.
+ * 3. Prepends www. for canonical 1tamilmv hostnames (e.g. 1tamilmv.io -> www.1tamilmv.io) to avoid SSL SNI issues.
+ * 4. Trims trailing slashes.
+ */
+export function normalizeTamilMvUrl(inputUrl?: string | null): string {
+  if (!inputUrl || !inputUrl.trim()) return DEFAULT_TAMILMV_BASE_URL;
+  let clean = inputUrl.trim().replace(/\/+$/, '');
+
+  // Add protocol if missing
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `https://${clean}`;
+  }
+
+  // Force upgrade http:// to https:// to bypass Indian ISP port 80 HTTP interception
+  if (clean.toLowerCase().startsWith('http://')) {
+    clean = 'https://' + clean.slice(7);
+  }
+
+  try {
+    const parsed = new URL(clean);
+    let host = parsed.hostname.toLowerCase();
+    if (host.includes('tamilmv') && !host.startsWith('www.')) {
+      host = `www.${host}`;
+    }
+    const path = parsed.pathname === '/' ? '' : parsed.pathname;
+    return `${parsed.protocol}//${host}${path}`;
+  } catch {
+    return clean;
+  }
+}
+
+/**
+ * Checks whether an HTML response is an Indian ISP interception / High Court block page.
+ */
+export function isIspCourtBlock(html: string): boolean {
+  if (!html || typeof html !== 'string') return false;
+  const lower = html.toLowerCase();
+  return (
+    lower.includes('court.html') ||
+    lower.includes('deny/court') ||
+    lower.includes('49.44.18.34') ||
+    lower.includes('department of telecom') ||
+    lower.includes('high court') ||
+    lower.includes('blocked as per instructions') ||
+    lower.includes('prohibited under the directions') ||
+    lower.includes('webadmin/deny') ||
+    (lower.includes('<iframe') && lower.includes('/deny/'))
+  );
+}
+
+function isUsableDomain(url?: string | null): boolean {
+  if (!url || !url.trim()) return false;
+  const clean = normalizeTamilMvUrl(url).toLowerCase();
+  return !STALE_OR_DEAD_DOMAINS.has(clean);
+}
 
 type BaseUrlListener = (newUrl: string) => void;
 const baseUrlListeners = new Set<BaseUrlListener>();
@@ -47,10 +148,13 @@ let cachedTamilMVBaseUrl: string = DEFAULT_TAMILMV_BASE_URL;
 // 1. Initial attempt from synchronous storage (if available)
 try {
   const customUrl = storageService.getItem(StorageKeys.TAMILMV_BASE_URL_KEY);
-  if (customUrl && customUrl.trim() && customUrl.trim() !== 'https://www.1tamilmv.com') {
-    cachedTamilMVBaseUrl = customUrl.trim().replace(/\/+$/, '');
+  if (isUsableDomain(customUrl)) {
+    cachedTamilMVBaseUrl = normalizeTamilMvUrl(customUrl);
   } else {
     cachedTamilMVBaseUrl = DEFAULT_TAMILMV_BASE_URL;
+    try {
+      storageService.setItem(StorageKeys.TAMILMV_BASE_URL_KEY, DEFAULT_TAMILMV_BASE_URL);
+    } catch {}
   }
 } catch (e) {
   console.warn('Failed to read TamilMV base URL from storageService', e);
@@ -59,8 +163,8 @@ try {
 // 2. Hydrate from AsyncStorage immediately so domain persists across app reloads/restarts
 AsyncStorage.getItem(StorageKeys.TAMILMV_BASE_URL_KEY)
   .then(storedUrl => {
-    if (storedUrl && storedUrl.trim() && storedUrl.trim() !== 'https://www.1tamilmv.com') {
-      const sanitized = storedUrl.trim().replace(/\/+$/, '');
+    if (isUsableDomain(storedUrl)) {
+      const sanitized = normalizeTamilMvUrl(storedUrl);
       if (sanitized !== cachedTamilMVBaseUrl) {
         cachedTamilMVBaseUrl = sanitized;
         try {
@@ -83,12 +187,12 @@ AsyncStorage.getItem(StorageKeys.TAMILMV_BASE_URL_KEY)
 
 export function getTamilMVBaseUrl(): string {
   if (cachedTamilMVBaseUrl && cachedTamilMVBaseUrl !== DEFAULT_TAMILMV_BASE_URL) {
-    return cachedTamilMVBaseUrl;
+    return normalizeTamilMvUrl(cachedTamilMVBaseUrl);
   }
   try {
     const customUrl = storageService.getItem(StorageKeys.TAMILMV_BASE_URL_KEY);
     if (customUrl && customUrl.trim()) {
-      cachedTamilMVBaseUrl = customUrl.trim().replace(/\/+$/, '');
+      cachedTamilMVBaseUrl = normalizeTamilMvUrl(customUrl);
       return cachedTamilMVBaseUrl;
     }
   } catch (e) {
@@ -101,7 +205,7 @@ export async function getTamilMVBaseUrlAsync(): Promise<string> {
   try {
     const stored = await AsyncStorage.getItem(StorageKeys.TAMILMV_BASE_URL_KEY);
     if (stored && stored.trim()) {
-      const sanitized = stored.trim().replace(/\/+$/, '');
+      const sanitized = normalizeTamilMvUrl(stored);
       cachedTamilMVBaseUrl = sanitized;
       return sanitized;
     }
@@ -111,8 +215,12 @@ export async function getTamilMVBaseUrlAsync(): Promise<string> {
   return getTamilMVBaseUrl();
 }
 
-export async function setTamilMVBaseUrl(url: string): Promise<void> {
-  const sanitized = url.trim().replace(/\/+$/, '');
+export async function setTamilMVBaseUrl(
+  url: string,
+  clearCache: boolean = false,
+  notify: boolean = true
+): Promise<void> {
+  const sanitized = normalizeTamilMvUrl(url);
   cachedTamilMVBaseUrl = sanitized;
 
   try {
@@ -127,8 +235,12 @@ export async function setTamilMVBaseUrl(url: string): Promise<void> {
     console.warn('Failed to save TamilMV base URL to AsyncStorage', e);
   }
 
-  clearAllRssCache();
-  notifyBaseUrlChanged(sanitized);
+  if (clearCache) {
+    clearAllRssCache();
+  }
+  if (notify) {
+    notifyBaseUrlChanged(sanitized);
+  }
 }
 
 export async function resetTamilMVBaseUrl(): Promise<void> {
@@ -171,10 +283,12 @@ export interface PingResult {
   rssWorking: boolean;
   message: string;
   error?: string;
+  isIspBlocked?: boolean;
 }
 
 export async function pingTamilMV(targetUrl?: string): Promise<PingResult> {
-  const baseUrl = (targetUrl || getTamilMVBaseUrl()).trim().replace(/\/+$/, '');
+  const rawUrl = targetUrl || getTamilMVBaseUrl();
+  const baseUrl = normalizeTamilMvUrl(rawUrl);
 
   if (!baseUrl) {
     return {
@@ -206,113 +320,196 @@ export async function pingTamilMV(targetUrl?: string): Promise<PingResult> {
 
   const startTime = Date.now();
   const testFeedUrl = `${baseUrl}/index.php?/forums/forum/11-web-hd-itunes-hd-bluray/all.xml`;
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 9000);
 
-  try {
-    const response = await fetch(testFeedUrl, {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-        'Cache-Control': 'no-cache',
-      },
-      signal: controller.signal,
-    });
+  let feedRes: Response | null = null;
+  let feedText = '';
+  let lastErr: any = null;
 
-    clearTimeout(timeoutId);
-    const latencyMs = Date.now() - startTime;
+  // Try up to 2 attempts with backoff to handle transient ISP DPI TCP resets (ECONNRESET)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6500);
 
-    if (response.ok) {
-      const text = await response.text();
-      const hasRss = text.includes('<rss') || text.includes('<channel') || text.includes('<feed');
-      if (hasRss) {
-        return {
-          success: true,
-          latencyMs,
-          httpStatus: response.status,
-          rssWorking: true,
-          message: `Connected (${latencyMs}ms) • RSS feed verified`,
-        };
-      } else {
-        return {
-          success: true,
-          latencyMs,
-          httpStatus: response.status,
-          rssWorking: false,
-          message: `Domain reachable (${latencyMs}ms), but RSS content is invalid (possibly parked domain)`,
-        };
+    try {
+      feedRes = await fetch(testFeedUrl, {
+        method: 'GET',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+          'Cache-Control': 'no-cache',
+          'Range': 'bytes=0-8192', // Fast head/start check to avoid downloading entire 450KB feed
+        },
+        signal: controller.signal,
+      });
+
+      clearTimeout(timeoutId);
+
+      if (feedRes) {
+        feedText = await feedRes.text();
+        break;
+      }
+    } catch (err: any) {
+      clearTimeout(timeoutId);
+      lastErr = err;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
       }
     }
+  }
 
-    if (response.status === 403 || response.status === 503) {
+  const latencyMs = Date.now() - startTime;
+
+  if (feedRes && (feedRes.ok || feedRes.status === 206)) {
+    if (isIspCourtBlock(feedText)) {
       return {
         success: false,
         latencyMs,
-        httpStatus: response.status,
+        httpStatus: feedRes.status,
         rssWorking: false,
-        message: `HTTP ${response.status} • Cloudflare / bot protection active`,
+        isIspBlocked: true,
+        message: 'ISP Blocked: Access intercepted by ISP (DoT / High Court order). Please select an active mirror (.solar, .fi) below.',
       };
     }
 
-    return await pingFallbackRoot(baseUrl, latencyMs, response.status);
-  } catch (err: any) {
-    clearTimeout(timeoutId);
-    const latencyMs = Date.now() - startTime;
-    return await pingFallbackRoot(baseUrl, latencyMs, undefined, err);
+    const hasRss =
+      feedText.includes('<rss') || feedText.includes('<channel') || feedText.includes('<feed');
+    if (hasRss) {
+      return {
+        success: true,
+        latencyMs,
+        httpStatus: feedRes.status,
+        rssWorking: true,
+        message: `Connected (${latencyMs}ms) • RSS feed verified`,
+      };
+    }
   }
+
+  if (feedRes && (feedRes.status === 403 || feedRes.status === 503)) {
+    return {
+      success: false,
+      latencyMs,
+      httpStatus: feedRes.status,
+      rssWorking: false,
+      message: `HTTP ${feedRes.status} • Cloudflare / bot protection active`,
+    };
+  }
+
+  return await pingFallbackRoot(baseUrl, latencyMs, feedRes?.status, lastErr);
 }
 
-async function pingFallbackRoot(baseUrl: string, elapsedMs: number, feedStatus?: number, originalError?: any): Promise<PingResult> {
+async function pingFallbackRoot(
+  baseUrl: string,
+  elapsedMs: number,
+  feedStatus?: number,
+  originalError?: any
+): Promise<PingResult> {
   const rootStart = Date.now();
-  const rootController = new AbortController();
-  const rootTimeout = setTimeout(() => rootController.abort(), 4000);
+  let rootRes: Response | null = null;
+  let rootText = '';
+  let rootErr: any = null;
 
-  try {
-    const rootRes = await fetch(baseUrl, {
-      method: 'GET',
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      },
-      signal: rootController.signal,
-    });
-    clearTimeout(rootTimeout);
-    const totalLatency = elapsedMs + (Date.now() - rootStart);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const rootController = new AbortController();
+    const rootTimeout = setTimeout(() => rootController.abort(), 5000);
 
-    if (rootRes.ok || (rootRes.status >= 200 && rootRes.status < 400)) {
+    try {
+      rootRes = await fetch(baseUrl, {
+        method: 'GET',
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        signal: rootController.signal,
+      });
+
+      clearTimeout(rootTimeout);
+
+      if (rootRes) {
+        rootText = await rootRes.text();
+        break;
+      }
+    } catch (e: any) {
+      clearTimeout(rootTimeout);
+      rootErr = e;
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+  }
+
+  const totalLatency = elapsedMs + (Date.now() - rootStart);
+
+  if (rootRes && (rootRes.ok || (rootRes.status >= 200 && rootRes.status < 400))) {
+    if (isIspCourtBlock(rootText)) {
+      return {
+        success: false,
+        latencyMs: totalLatency,
+        httpStatus: rootRes.status,
+        rssWorking: false,
+        isIspBlocked: true,
+        message: 'ISP Blocked: Access intercepted by ISP (DoT / High Court order). Please select an active mirror (.solar, .fi) below.',
+      };
+    }
+
+    const isTamilMv =
+      (rootText.includes('TamilMV') || rootText.includes('1TamilMV')) &&
+      (rootText.includes('ipsLayout') ||
+        rootText.includes('forum') ||
+        rootText.includes('topic') ||
+        rootText.includes('RECENTLY ADDED'));
+
+    const isParked =
+      rootText.includes('/lander') ||
+      rootText.includes('domain is for sale') ||
+      rootText.includes('GoDaddy') ||
+      rootText.includes('parking');
+
+    if (isTamilMv && !isParked) {
       return {
         success: true,
         latencyMs: totalLatency,
         httpStatus: rootRes.status,
-        rssWorking: false,
-        message: `Base domain reachable (${totalLatency}ms), but RSS endpoint returned ${feedStatus ?? 'error'}`,
+        rssWorking: true,
+        message: `Connected (${totalLatency}ms) • Web portal active`,
       };
     }
 
     return {
-      success: false,
+      success: true,
       latencyMs: totalLatency,
       httpStatus: rootRes.status,
       rssWorking: false,
-      message: `HTTP error ${rootRes.status} from base domain`,
-    };
-  } catch (rootErr: any) {
-    clearTimeout(rootTimeout);
-    const totalLatency = elapsedMs + (Date.now() - rootStart);
-    const errObj = originalError || rootErr;
-    const isTimeout =
-      errObj?.name === 'AbortError' ||
-      errObj?.message?.toLowerCase().includes('timeout') ||
-      errObj?.message?.toLowerCase().includes('aborted');
-
-    return {
-      success: false,
-      latencyMs: totalLatency,
-      rssWorking: false,
-      message: isTimeout ? `Connection timed out (${totalLatency}ms)` : `Unreachable (${errObj?.message || 'Network error'})`,
-      error: errObj?.message,
+      message: `Domain reachable (${totalLatency}ms), but content is invalid or parked.`,
     };
   }
+
+  const errObj = originalError || rootErr;
+  const isReset =
+    errObj?.message?.includes('ECONNRESET') ||
+    errObj?.cause?.code === 'ECONNRESET' ||
+    errObj?.code === 'ECONNRESET';
+  const isTimeout =
+    errObj?.name === 'AbortError' ||
+    errObj?.message?.toLowerCase().includes('timeout') ||
+    errObj?.message?.toLowerCase().includes('aborted');
+
+  let errorMsg = `Unreachable (${errObj?.message || 'Network error'})`;
+  if (isReset) {
+    errorMsg = 'Connection reset by ISP (DPI middlebox). Please select an alternative mirror (.solar, .fi) below.';
+  } else if (isTimeout) {
+    errorMsg = `Connection timed out (${totalLatency}ms). ISP may be throttling or blocking this domain.`;
+  }
+
+  return {
+    success: false,
+    latencyMs: totalLatency,
+    rssWorking: false,
+    isIspBlocked: isReset,
+    message: errorMsg,
+    error: errObj?.message,
+  };
 }
 
 let isAutoDiscovering = false;
@@ -355,11 +552,7 @@ export async function searchGoogleForTamilMVDomains(): Promise<string[]> {
             const decoded = decodeURIComponent(raw);
             const u = new URL(decoded);
             if (/tamilmv/i.test(u.hostname)) {
-              let host = u.hostname.toLowerCase();
-              if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-                host = `www.${host}`;
-              }
-              found.add(`https://${host}`);
+              found.add(normalizeTamilMvUrl(u.origin));
             }
           } catch {}
         }
@@ -369,11 +562,7 @@ export async function searchGoogleForTamilMVDomains(): Promise<string[]> {
         for (const m of domainMatches) {
           try {
             const u = new URL(m);
-            let host = u.hostname.toLowerCase();
-            if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-              host = `www.${host}`;
-            }
-            found.add(`https://${host}`);
+            found.add(normalizeTamilMvUrl(u.origin));
           } catch {}
         }
 
@@ -428,11 +617,7 @@ export async function probeRedirectTargets(): Promise<string[]> {
           try {
             const parsed = new URL(res.url);
             if (/tamilmv/i.test(parsed.hostname)) {
-              let host = parsed.hostname.toLowerCase();
-              if (!host.startsWith('www.') && !host.startsWith('1tamilmv.')) {
-                host = `www.${host}`;
-              }
-              targets.add(`https://${host}`);
+              targets.add(normalizeTamilMvUrl(parsed.origin));
             }
           } catch {}
         }
@@ -447,48 +632,57 @@ export async function probeRedirectTargets(): Promise<string[]> {
  * Verifies that a domain is live, reachable, and contains real TamilMV forum/RSS content (not parked).
  */
 export async function verifyTamilMVDomain(domainUrl: string): Promise<boolean> {
-  const normalized = domainUrl.trim().replace(/\/+$/, '');
+  const normalized = normalizeTamilMvUrl(domainUrl);
 
   // 1. Quick ping check
   try {
     const ping = await pingTamilMV(normalized);
-    if (ping.success && ping.rssWorking) {
+    if (ping.success && ping.rssWorking && !ping.isIspBlocked) {
       return true;
     }
   } catch {}
 
-  // 2. Direct forum page probe
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-    const testUrl = `${normalized}/index.php?/discover/`;
+  // 2. Direct forum page probe with retry
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 6000);
+      const testUrl = `${normalized}/index.php?/discover/`;
 
-    const res = await fetch(testUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Connection': 'close',
-      },
-      signal: controller.signal,
-    });
-    clearTimeout(timeoutId);
+      const res = await fetch(testUrl, {
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Connection': 'close',
+        },
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
 
-    if (res.ok) {
-      const html = await res.text();
-      const isRealTamilMV =
-        (html.includes('TamilMV') || html.includes('1TamilMV')) &&
-        (html.includes('ipsLayout') || html.includes('forum') || html.includes('topic'));
-      const isParked =
-        html.includes('/lander') ||
-        html.includes('domain is for sale') ||
-        html.includes('GoDaddy') ||
-        html.includes('parking');
+      if (res.ok) {
+        const html = await res.text();
+        if (isIspCourtBlock(html)) return false;
 
-      if (isRealTamilMV && !isParked) {
-        return true;
+        const isRealTamilMV =
+          (html.includes('TamilMV') || html.includes('1TamilMV')) &&
+          (html.includes('ipsLayout') || html.includes('forum') || html.includes('topic'));
+        const isParked =
+          html.includes('/lander') ||
+          html.includes('domain is for sale') ||
+          html.includes('GoDaddy') ||
+          html.includes('parking');
+
+        if (isRealTamilMV && !isParked) {
+          return true;
+        }
+      }
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, 200));
       }
     }
-  } catch {}
+  }
 
   return false;
 }
@@ -500,44 +694,60 @@ export async function verifyTamilMVDomain(domainUrl: string): Promise<boolean> {
 export async function autoDetectTamilMVDomain(
   onProgress?: (status: string) => void
 ): Promise<string | null> {
+  onProgress?.('Checking fast verified mirrors...');
+
+  // Helper: verify a list of domains in parallel batches of 4
+  const findFirstWorkingInBatches = async (domains: string[]): Promise<string | null> => {
+    for (let i = 0; i < domains.length; i += 4) {
+      const batch = domains.slice(i, i + 4);
+      onProgress?.(`Checking: ${batch.join(', ')}...`);
+      const results = await Promise.all(
+        batch.map(async (domain) => ({
+          domain,
+          ok: await verifyTamilMVDomain(domain).catch(() => false),
+        }))
+      );
+      const hit = results.find((r) => r.ok);
+      if (hit) return hit.domain;
+    }
+    return null;
+  };
+
+  // Step 1: Check known mirrors in parallel (fastest & most reliable)
+  const workingMirror = await findFirstWorkingInBatches(KNOWN_TAMILMV_MIRRORS);
+  if (workingMirror) {
+    onProgress?.(`Configuring base URL with: ${workingMirror}`);
+    console.log(`[TamilMV] Auto-detected active working mirror: ${workingMirror}`);
+    await setTamilMVBaseUrl(workingMirror);
+    return workingMirror;
+  }
+
   onProgress?.('Searching Google & online sources for TamilMV domain...');
 
-  // Step 1: Search online via Google, Bing, DuckDuckGo
+  // Step 2: Search online via Google, Bing, DuckDuckGo
   const googleCandidates = await searchGoogleForTamilMVDomains();
 
   onProgress?.('Checking dynamic mirror resolvers...');
-  // Step 2: Probe dynamic redirect resolvers
+  // Step 3: Probe dynamic redirect resolvers
   const redirectCandidates = await probeRedirectTargets();
 
-  // Step 3: Combine discovered candidates + known mirrors (prioritizing detected candidates)
+  // Step 4: Combine remaining discovered candidates
   const candidatePool = Array.from(
     new Set([
       ...googleCandidates,
       ...redirectCandidates,
-      ...KNOWN_TAMILMV_MIRRORS,
-      'https://www.1tamilmv.solar',
-      'https://www.1tamilmv.fi',
-      'https://www.1tamilmv.cards',
-      'https://www.1tamilmv.pizza',
-      'https://www.1tamilmv.live',
-      'https://www.1tamilmv.pm',
-      'https://www.1tamilmv.yt',
-      'https://www.1tamilmv.mx',
     ])
-  );
+  ).filter((c) => !KNOWN_TAMILMV_MIRRORS.includes(c));
 
   onProgress?.(`Verifying ${candidatePool.length} domain candidates...`);
 
-  // Step 4: Verify candidates sequentially
-  for (const candidate of candidatePool) {
-    onProgress?.(`Verifying domain: ${candidate}...`);
-    const isValid = await verifyTamilMVDomain(candidate);
-    if (isValid) {
-      onProgress?.(`Configuring base URL with: ${candidate}`);
-      console.log(`[TamilMV] Auto-detected active working domain: ${candidate}. Updating configuration.`);
-      await setTamilMVBaseUrl(candidate);
-      return candidate;
-    }
+  // Step 5: Verify candidates in parallel batches
+  const workingCandidate = await findFirstWorkingInBatches(candidatePool);
+  if (workingCandidate) {
+    onProgress?.(`Configuring base URL with: ${workingCandidate}`);
+    console.log(`[TamilMV] Auto-detected active working domain: ${workingCandidate}. Updating configuration.`);
+    await setTamilMVBaseUrl(workingCandidate);
+    return workingCandidate;
   }
 
   return null;
@@ -697,32 +907,34 @@ const LOW_QUALITY_REGEX = /(480p|720p|360p|240p)/i;
 const TITLE_YEAR_REGEX = /^([^(]+)\s*\((\d{4})\)/;
 
 function isValidQuality(displayName: string, category: Category): boolean {
-  if (category === 'predvd') {
-    // In PreDVD category: allow PreDVD, HQ Clean, 1080p, 720p, etc. Filter out blurry CAM / telesync / hdts
-    const INVALID = /\s(cam|unknown|telesync|hdts|camrip)\s/i;
-    const LOW_RES = /(360p|240p)/i;
-    return !INVALID.test(displayName) && !LOW_RES.test(displayName);
-  }
-  if (category === 'dvd' || category === 'hdtv') {
-    // In DVD and HDTV categories: allow DVD9, DVD5, Untouched, Remux, ISO, 480p/576p SDTV/HDTV
-    const INVALID = /\s(cam|unknown|telesync|hdts|camrip)\s/i;
-    return !INVALID.test(displayName);
-  }
-  return !INVALID_RELEASE_REGEX.test(displayName) && !LOW_QUALITY_REGEX.test(displayName);
+  if (!displayName || !displayName.trim()) return false;
+  // Allow all resolutions (4K, 1080p, 720p, 480p, HDTV, etc.) without discarding lower or variant qualities
+  return true;
 }
 
-function extractTitleYear(title: string): { name: string | null; year: string | null } {
+function extractTitleYear(title: string): { name: string; year: string | null } {
+  if (!title || !title.trim()) {
+    return { name: 'Unknown Title', year: null };
+  }
   // Strip domain prefix e.g. "www.1TamilMV.solar - " or "1TamilMV.capital - "
   const cleaned = title
     .replace(/^(?:https?:\/\/)?(?:www\.)?[^\s-]+\.[a-z]{2,10}\s*[-_:]\s*/i, '')
-    .replace(/^www\.[^-]+-\s*/i, '');
+    .replace(/^www\.[^-]+-\s*/i, '')
+    .trim();
+
   const match = cleaned.match(TITLE_YEAR_REGEX);
   if (match) {
     return { name: match[1].trim(), year: match[2] };
   }
-  const fallbackCleaned = title.replace(/^[^-]+-\s*/, '');
-  const fallbackMatch = fallbackCleaned.match(TITLE_YEAR_REGEX);
-  return fallbackMatch ? { name: fallbackMatch[1].trim(), year: fallbackMatch[2] } : { name: null, year: null };
+  const squareMatch = cleaned.match(/^([^[]+?)\s*\[(\d{4})\]/);
+  if (squareMatch) {
+    return { name: squareMatch[1].trim(), year: squareMatch[2] };
+  }
+  const fallback = cleanTopicTitle(cleaned);
+  return {
+    name: fallback.name || cleaned.split(/\s*[-–]\s*/)[0].trim() || cleaned,
+    year: fallback.year || null,
+  };
 }
 
 function parseRSSFeed(xmlString: string, language: Language, category: Category): GroupedItem[] {
@@ -795,7 +1007,7 @@ function parseRSSFeed(xmlString: string, language: Language, category: Category)
         name,
         year,
         language,
-        groupid: guid,
+        groupid: link || guid,
         guid: `${guid}-magnet-${i}`,
         poster,
         title: displayName,
@@ -826,18 +1038,37 @@ function getCacheKey(language: Language, category: Category): string {
   return `rss:${language}:${category}`;
 }
 
-function readCache(key: string): GroupedItem[] | null {
+function readCache(key: string, allowStale: boolean = true): GroupedItem[] | null {
   try {
     const raw = storageService.getItem(key);
     if (!raw) return null;
     const entry: CacheEntry = JSON.parse(raw);
-    if (Date.now() - entry.timestamp > CACHE_TTL_MS) return null;
     if (!entry.data || entry.data.length === 0) return null;
+    if (!allowStale && Date.now() - entry.timestamp > CACHE_TTL_MS) return null;
     return entry.data;
   } catch {
     return null;
   }
 }
+
+async function readCacheAsync(key: string, allowStale: boolean = true): Promise<GroupedItem[] | null> {
+  const sync = readCache(key, allowStale);
+  if (sync) return sync;
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (!raw) return null;
+    const entry: CacheEntry = JSON.parse(raw);
+    if (!entry.data || entry.data.length === 0) return null;
+    if (!allowStale && Date.now() - entry.timestamp > CACHE_TTL_MS) return null;
+    try { storageService.setItem(key, raw); } catch {}
+    return entry.data;
+  } catch {
+    return null;
+  }
+}
+
+// In-flight request deduplication map
+const inFlightFeeds = new Map<string, Promise<GroupedItem[]>>();
 
 function writeCache(key: string, data: GroupedItem[]): void {
   if (!data || data.length === 0) return;
@@ -860,89 +1091,140 @@ async function fetchAndParse(language: Language, category: Category): Promise<Gr
   const cached = readCache(cacheKey);
   if (cached) return cached;
 
-  const url = getRssUrl(language, category);
-  if (!url) return [];
+  // Deduplicate concurrent requests (e.g. from PosterCarousel + HomeScreen)
+  if (inFlightFeeds.has(cacheKey)) {
+    return inFlightFeeds.get(cacheKey)!;
+  }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const promise = (async () => {
+    const forumId = FORUM_IDS[language]?.[category];
+    if (!forumId) return [];
 
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        'Accept': 'application/rss+xml, application/xml, text/xml, */*',
-        'Cache-Control': 'no-cache',
-      },
-      signal: controller.signal,
-    });
+    const currentBase = normalizeTamilMvUrl(getTamilMVBaseUrl());
+    const rawMirrors = [
+      currentBase,
+      ...KNOWN_TAMILMV_MIRRORS.map(normalizeTamilMvUrl),
+    ];
+    const mirrorsToTry = Array.from(new Set(rawMirrors));
 
-    clearTimeout(timeoutId);
+    let lastError: any = null;
 
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    for (const mirror of mirrorsToTry) {
+      const rssUrl = `${mirror}/index.php?/forums/forum/${forumId}/all.xml`;
 
-    const xml = await response.text();
-    let groups = parseRSSFeed(xml, language, category);
+      let response: Response | null = null;
+      let xml = '';
 
-    // If RSS returns 0 items, fallback to HTML parsing of forum page 1
-    if (groups.length === 0) {
-      const forumSlug = FORUM_IDS[language]?.[category];
-      if (forumSlug) {
-        const baseUrl = getTamilMVBaseUrl();
-        const htmlUrl = `${baseUrl}/index.php?/forums/forum/${forumSlug}/`;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const timeoutMs = attempt === 0 ? 4000 : 5000;
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
         try {
-          const htmlRes = await fetch(htmlUrl, {
+          response = await fetch(rssUrl, {
             headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            },
-          });
-          if (htmlRes.ok) {
-            const html = await htmlRes.text();
-            const parsed = parseCategoryPageHtml(html, baseUrl, language, category);
-            if (parsed.items.length > 0) {
-              groups = parsed.items;
-            }
-          }
-        } catch {}
-      }
-    }
-
-    writeCache(cacheKey, groups);
-    return groups;
-  } catch (error: any) {
-    clearTimeout(timeoutId);
-
-    // If the active domain fails (blocked by ISP / offline), auto-discover a working mirror from presets and persist to AsyncStorage
-    const currentBase = getTamilMVBaseUrl();
-    const workingMirror = await autoDiscoverWorkingDomain();
-    if (workingMirror && workingMirror !== currentBase) {
-      const retryUrl = getRssUrl(language, category, workingMirror);
-      if (retryUrl) {
-        const retryController = new AbortController();
-        const retryTimeout = setTimeout(() => retryController.abort(), 15000);
-        try {
-          const retryRes = await fetch(retryUrl, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
               'Accept': 'application/rss+xml, application/xml, text/xml, */*',
               'Cache-Control': 'no-cache',
             },
-            signal: retryController.signal,
+            signal: controller.signal,
           });
-          clearTimeout(retryTimeout);
-          if (retryRes.ok) {
-            const xml = await retryRes.text();
-            const groups = parseRSSFeed(xml, language, category);
-            writeCache(cacheKey, groups);
-            return groups;
+
+          clearTimeout(timeoutId);
+
+          if (response.ok) {
+            const text = await response.text();
+            if (isIspCourtBlock(text)) {
+              response = null;
+              break; // ISP intercepted port, skip to next mirror
+            }
+            xml = text;
+            break;
           }
-        } catch {
-          clearTimeout(retryTimeout);
+        } catch (e: any) {
+          clearTimeout(timeoutId);
+          lastError = e;
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+        }
+      }
+
+      if (response && response.ok && xml) {
+        let groups = parseRSSFeed(xml, language, category);
+
+        // If RSS returns 0 items, fallback to fast HTML parsing of forum page 1
+        if (groups.length === 0) {
+          const htmlUrl = `${mirror}/index.php?/forums/forum/${forumId}/`;
+          try {
+            const htmlRes = await fetch(htmlUrl, {
+              headers: {
+                'User-Agent':
+                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+                'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              },
+              signal: AbortSignal.timeout(4500),
+            });
+            if (htmlRes.ok) {
+              const html = await htmlRes.text();
+              if (!isIspCourtBlock(html)) {
+                const parsed = parseCategoryPageHtml(html, mirror, language, category);
+                if (parsed.items.length > 0) {
+                  groups = parsed.items;
+                }
+              }
+            }
+          } catch {}
+        }
+
+        if (groups.length > 0) {
+          if (mirror !== currentBase) {
+            console.log(`[TamilMV] Active domain failed. Auto-switched to working mirror: ${mirror}`);
+            setTamilMVBaseUrl(mirror, false, false).catch(() => {});
+          }
+          writeCache(cacheKey, groups);
+          return groups;
         }
       }
     }
 
-    throw error;
+    // If all known mirrors fail, attempt online auto-discovery as last resort
+    try {
+      const discovered = await autoDiscoverWorkingDomain();
+      if (discovered && !mirrorsToTry.includes(discovered)) {
+        const retryUrl = `${discovered}/index.php?/forums/forum/${forumId}/all.xml`;
+        const retryRes = await fetch(retryUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept': 'application/rss+xml, application/xml, text/xml, */*',
+            'Cache-Control': 'no-cache',
+          },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (retryRes.ok) {
+          const xml = await retryRes.text();
+          if (!isIspCourtBlock(xml)) {
+            const groups = parseRSSFeed(xml, language, category);
+            if (groups.length > 0) {
+              writeCache(cacheKey, groups);
+              return groups;
+            }
+          }
+        }
+      }
+    } catch {}
+
+    if (lastError) throw lastError;
+    return [];
+  })();
+
+  inFlightFeeds.set(cacheKey, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightFeeds.delete(cacheKey);
   }
 }
 
@@ -956,15 +1238,16 @@ interface UseTamilMVResult {
 }
 
 export function useTamilMV(language: Language, category: Category): UseTamilMVResult {
-  const [groups, setGroups] = useState<GroupedItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cacheKey = getCacheKey(language, category);
+  const [groups, setGroups] = useState<GroupedItem[]>(() => readCache(cacheKey) || []);
+  const [loading, setLoading] = useState(() => groups.length === 0);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
   const refresh = useCallback(() => {
-    deleteCache(getCacheKey(language, category));
+    deleteCache(cacheKey);
     setTick((t) => t + 1);
-  }, [language, category]);
+  }, [cacheKey]);
 
   useEffect(() => {
     return subscribeTamilMVBaseUrl(() => {
@@ -974,15 +1257,38 @@ export function useTamilMV(language: Language, category: Category): UseTamilMVRe
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
+
+    // Check memory cache first
+    const cached = readCache(cacheKey);
+    if (cached && cached.length > 0) {
+      setGroups(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      readCacheAsync(cacheKey).then((asyncData) => {
+        if (!cancelled && asyncData && asyncData.length > 0) {
+          setGroups(asyncData);
+          setLoading(false);
+        }
+      });
+    }
+
     setError(null);
 
     fetchAndParse(language, category)
-      .then((data) => { if (!cancelled) setGroups(data); })
-      .catch((e: any) => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((data) => {
+        if (!cancelled) setGroups(data);
+      })
+      .catch((e: any) => {
+        if (!cancelled) setError(e.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [language, category, tick]);
 
   return { groups, loading, error, refresh };
@@ -997,11 +1303,30 @@ interface UseTamilMVCatalogResult {
   refresh: () => void;
 }
 
+function getSyncCachedSections(lang: Language, cats: Category[]): CatalogSection[] {
+  const sections: CatalogSection[] = [];
+  for (const cat of cats) {
+    const cached = readCache(getCacheKey(lang, cat));
+    if (cached && cached.length > 0) {
+      sections.push({
+        category: cat,
+        label: CATEGORY_LABELS[cat],
+        type: CATEGORY_TYPE[cat],
+        groups: cached,
+      });
+    }
+  }
+  return sections;
+}
+
 export function useTamilMVCatalog(language: Language): UseTamilMVCatalogResult {
   const availableCategories = Object.keys(FORUM_IDS[language]) as Category[];
 
-  const [sections, setSections] = useState<CatalogSection[]>([]);
-  const [loading, setLoading] = useState(true);
+  // 1. Instant sync initialization from memory cache
+  const [sections, setSections] = useState<CatalogSection[]>(() =>
+    getSyncCachedSections(language, availableCategories)
+  );
+  const [loading, setLoading] = useState<boolean>(() => sections.length === 0);
   const [errors, setErrors] = useState<string[]>([]);
   const [tick, setTick] = useState(0);
 
@@ -1018,38 +1343,98 @@ export function useTamilMVCatalog(language: Language): UseTamilMVCatalogResult {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setErrors([]);
-    setSections([]);
 
-    const results: CatalogSection[] = [];
+    // Fast check: if sync cache has sections for this language, show them immediately
+    const syncSections = getSyncCachedSections(language, availableCategories);
+    if (syncSections.length > 0) {
+      setSections(syncSections);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      // Fast async check from AsyncStorage (resolves in ~10ms for cold app starts)
+      const cacheKeys = availableCategories.map((c) => getCacheKey(language, c));
+      AsyncStorage.multiGet(cacheKeys).then((pairs) => {
+        if (cancelled) return;
+        const asyncSections: CatalogSection[] = [];
+        for (const [key, raw] of pairs) {
+          if (!raw) continue;
+          try {
+            const entry: CacheEntry = JSON.parse(raw);
+            if (entry?.data && entry.data.length > 0) {
+              const cat = key.split(':')[2] as Category;
+              try { storageService.setItem(key, raw); } catch {}
+              asyncSections.push({
+                category: cat,
+                label: CATEGORY_LABELS[cat],
+                type: CATEGORY_TYPE[cat],
+                groups: entry.data,
+              });
+            }
+          } catch {}
+        }
+        if (asyncSections.length > 0) {
+          const ordered = availableCategories
+            .map((cat) => asyncSections.find((s) => s.category === cat))
+            .filter((s): s is CatalogSection => Boolean(s));
+          if (ordered.length > 0) {
+            setSections(ordered);
+            setLoading(false);
+          }
+        }
+      });
+    }
+
+    setErrors([]);
+
+    // Progressive Map to hold sections as each category finishes loading
+    const resolvedMap = new Map<Category, CatalogSection>();
+    syncSections.forEach((s) => resolvedMap.set(s.category, s));
+
     const errs: string[] = [];
 
-    Promise.all(
-      availableCategories.map(async (category) => {
-        try {
-          const groups = await fetchAndParse(language, category);
-          results.push({
+    // Prioritize primary/popular categories first
+    const PRIORITY_ORDER: Category[] = ['predvd', 'webhd', 'series', 'multiaudio', 'hdrip', 'dvd', 'hdtv'];
+    const sortedCategories = [...availableCategories].sort((a, b) => {
+      const idxA = PRIORITY_ORDER.indexOf(a);
+      const idxB = PRIORITY_ORDER.indexOf(b);
+      return (idxA === -1 ? 99 : idxA) - (idxB === -1 ? 99 : idxB);
+    });
+
+    // Progressive fetch: update UI as soon as any category arrives
+    const fetchPromises = sortedCategories.map(async (category) => {
+      try {
+        const groups = await fetchAndParse(language, category);
+        if (cancelled) return;
+        if (groups && groups.length > 0) {
+          resolvedMap.set(category, {
             category,
             label: CATEGORY_LABELS[category],
             type: CATEGORY_TYPE[category],
             groups,
           });
-        } catch (e: any) {
-          errs.push(`${category}: ${e.message}`);
+
+          // Order according to availableCategories definition
+          const ordered = availableCategories
+            .map((cat) => resolvedMap.get(cat))
+            .filter((s): s is CatalogSection => Boolean(s));
+
+          setSections(ordered);
+          setLoading(false); // As soon as first section loads, stop blocking spinner!
         }
-      }),
-    ).then(() => {
-      if (cancelled) return;
-      const ordered = availableCategories
-        .map((cat) => results.find((r) => r.category === cat))
-        .filter((s): s is CatalogSection => Boolean(s));
-      setSections(ordered);
-      setErrors(errs);
-      setLoading(false);
+      } catch (e: any) {
+        errs.push(`${category}: ${e.message}`);
+      }
     });
 
-    return () => { cancelled = true; };
+    Promise.allSettled(fetchPromises).then(() => {
+      if (cancelled) return;
+      setLoading(false);
+      setErrors(errs);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [language, tick]);
 
   return { sections, loading, errors, refresh };
@@ -1085,173 +1470,205 @@ export function detectLanguageFromTitle(title: string, forumId?: string | null):
 }
 
 export function cleanTopicTitle(title: string): { name: string; year: string | null } {
-  let cleaned = title.replace(/^(?:https?:\/\/)?(?:www\.)?[\w\.-]+\.(?:com|org|net|cz|win|pm|re|to|yt|wf|ws|me|solar|mx|cards|pizza|fi|live|style)\s*[-_:]\s*/i, '');
+  let cleaned = title.replace(/^(?:https?:\/\/)?(?:www\.)?[\w\.-]+\.(?:com|org|net|cz|win|pm|re|to|yt|wf|ws|me|solar|mx|cards|pizza|fi|live|style|rocks|capital)\s*[-_:]\s*/i, '');
   cleaned = cleaned.replace(/^(?:https?:\/\/)?(?:www\.)?(?:1tamilmv|tamilmv)[\w\.-]*\s*[-_:]\s*/i, '');
   cleaned = cleaned.replace(/^\[?\b(?:1tamilmv|tamilmv)\b\]?\s*[-_:]?\s*/i, '');
   cleaned = cleaned.replace(/^[\s\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}]+/u, '').trim();
 
-  // Decode common HTML entities
-  cleaned = cleaned
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-
-  // Strip leading format / release bracket tags repeatedly: e.g. [IMAX], [PLF], [◗◖ ATMOS], [ATMOS], [Exclusive]
-  cleaned = cleaned.replace(/^(\s*\[[^\]]{1,35}\]\s*)+/g, '').trim();
-
-  // 1. Match "Title (YYYY)"
   const match = cleaned.match(/^([^(]+?)\s*\((\d{4})\)/);
   if (match) {
     return { name: match[1].trim(), year: match[2] };
   }
-
-  // 2. Match "Title.YYYY." or "Title-YYYY-" (e.g., Jailer-2.2026.1080p)
-  const dotYearMatch = cleaned.match(/^([a-zA-Z0-9\s._-]+?)[.\s_-]+(19\d{2}|20\d{2})[.\s_-]/);
-  if (dotYearMatch && !/^(1080p|720p|2160p|4k)/i.test(dotYearMatch[1])) {
-    const rawName = dotYearMatch[1].replace(/[._-]+/g, ' ').trim();
-    if (rawName.length >= 2) {
-      return { name: rawName, year: dotYearMatch[2] };
-    }
-  }
-
   const beforeRes = cleaned.split(/\s*[-–]\s*(?:4K|2160p|1080p|720p|TRUE|WEB|HDRip|DVDRip|DVD9|DVD5|DVD|HDTV|PreDVD)/i)[0];
   return { name: beforeRes.trim(), year: null };
 }
 
 export async function fetchTamilMVTopicMagnets(topicUrl: string): Promise<{ poster: string | null; items: TorrentItem[] }> {
-  const currentBase = getTamilMVBaseUrl();
-  let urlToFetch = topicUrl;
-
-  try {
-    const parsed = new URL(topicUrl);
-    const activeParsed = new URL(currentBase);
-    if (parsed.host !== activeParsed.host) {
-      urlToFetch = `${activeParsed.origin}${parsed.pathname}${parsed.search}`;
-    }
-  } catch {}
-
-  const mirrorsToTry = [urlToFetch];
-  KNOWN_TAMILMV_MIRRORS.forEach(m => {
-    try {
-      const p = new URL(topicUrl);
-      mirrorsToTry.push(`${m}${p.pathname}${p.search}`);
-    } catch {}
-  });
+  const currentBase = normalizeTamilMvUrl(getTamilMVBaseUrl());
+  const mirrorsToTry = [
+    currentBase,
+    ...KNOWN_TAMILMV_MIRRORS.map(normalizeTamilMvUrl).filter((m) => m !== currentBase),
+  ];
 
   let lastError: any = null;
 
-  for (const targetUrl of mirrorsToTry) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-
+  for (const mirror of mirrorsToTry) {
+    let finalTopicUrl = topicUrl;
     try {
-      const res = await fetch(targetUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Connection': 'close',
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-
-      if (!res.ok) continue;
-
-      const html = await res.text();
-      const rawMagnets = html.match(/magnet:\?[^\s"'<>]+/gi) || [];
-      if (rawMagnets.length === 0) continue;
-      const magnets = rawMagnets.map(m => m.replace(/&amp;/g, '&'));
-
-      let poster: string | null = null;
-      const ipsImgs = [...html.matchAll(/<img[^>]*class=['"][^'"]*ipsImage[^'"]*['"][^>]*src=['"]([^'"]+)['"]/gi)];
-      if (ipsImgs.length > 0) {
-        poster = ipsImgs[0][1];
+      const parsedTopic = new URL(topicUrl);
+      const parsedMirror = new URL(mirror);
+      finalTopicUrl = `${parsedMirror.origin}${parsedTopic.pathname}${parsedTopic.search}`;
+    } catch {
+      if (topicUrl.startsWith('/')) {
+        finalTopicUrl = `${mirror}${topicUrl}`;
       } else {
-        const allImgs = [...html.matchAll(/<img[^>]*src=['"]([^'"]+)['"]/gi)].map(m => m[1]);
-        const candidate = allImgs.find(s =>
-          !s.includes('avatar') &&
-          !s.includes('theme') &&
-          !s.includes('emoticons') &&
-          !s.includes('reactions') &&
-          !s.includes('svg')
-        );
-        if (candidate) poster = candidate;
+        const numMatch = topicUrl.match(/\b(\d{4,8})\b/);
+        if (numMatch) {
+          finalTopicUrl = `${mirror}/index.php?/forums/topic/${numMatch[1]}-view/`;
+        }
+      }
+    }
+
+    let res: Response | null = null;
+    let html = '';
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+
+      try {
+        res = await fetch(finalTopicUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          },
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        if (res.ok) {
+          html = await res.text();
+          if (isIspCourtBlock(html)) {
+            res = null;
+            break;
+          }
+          break;
+        }
+      } catch (err) {
+        clearTimeout(timeout);
+        lastError = err;
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 300 * Math.pow(2, attempt)));
+        }
+      }
+    }
+
+    if (!res || !res.ok || !html || isIspCourtBlock(html)) continue;
+
+    const rawMagnets = html.match(/magnet:\?[^\s"'<>]+/gi) || [];
+    if (rawMagnets.length === 0) continue;
+    const magnets = rawMagnets.map(m => m.replace(/&amp;/g, '&'));
+    const uniqueMagnets = Array.from(new Set(magnets));
+
+    let poster: string | null = null;
+    const ipsImgs = [...html.matchAll(/<img[^>]*class=['"][^'"]*ipsImage[^'"]*['"][^>]*src=['"]([^'"]+)['"]/gi)];
+    if (ipsImgs.length > 0) {
+      poster = ipsImgs[0][1];
+    } else {
+      const allImgs = [...html.matchAll(/<img[^>]*src=['"]([^'"]+)['"]/gi)].map(m => m[1]);
+      const candidate = allImgs.find(s =>
+        !s.includes('avatar') &&
+        !s.includes('theme') &&
+        !s.includes('emoticons') &&
+        !s.includes('reactions') &&
+        !s.includes('svg')
+      );
+      if (candidate) poster = candidate;
+    }
+
+    const items: TorrentItem[] = uniqueMagnets.map((magnetUrl, i) => {
+      const dnMatch = magnetUrl.match(/dn=([^&]+)/);
+      let displayName = '';
+      if (dnMatch) {
+        try {
+          displayName = decodeURIComponent(dnMatch[1].replace(/\+/g, ' '));
+        } catch {
+          displayName = dnMatch[1].replace(/\+/g, ' ');
+        }
       }
 
-      const items: TorrentItem[] = magnets.map((magnetUrl, i) => {
-        const dnMatch = magnetUrl.match(/dn=([^&]+)/);
-        let displayName = `Variant ${i + 1}`;
-        if (dnMatch) {
-          try {
-            displayName = decodeURIComponent(dnMatch[1].replace(/\+/g, ' '));
-          } catch {
-            displayName = dnMatch[1].replace(/\+/g, ' ');
+      // If dn was not in magnet URL, search HTML for preceding attachment link or text
+      if (!displayName || displayName.startsWith('Variant')) {
+        const magIdx = html.indexOf(magnetUrl);
+        if (magIdx > 0) {
+          const prevChunk = html.slice(Math.max(0, magIdx - 400), magIdx);
+          const attachMatch = prevChunk.match(/attachment\.php[^>]*>([^<]+(?:mkv|mp4|avi|torrent))/i)
+            || prevChunk.match(/<strong[^>]*>([\s\S]*?)<\/strong>/i)
+            || prevChunk.match(/<b[^>]*>([\s\S]*?)<\/b>/i);
+          if (attachMatch) {
+            displayName = attachMatch[1].replace(/<[^>]+>/g, '').replace(/\.torrent$/i, '').trim();
           }
         }
+      }
 
-        const xtMatch = magnetUrl.match(/urn:btih:([a-zA-Z0-9]+)/i);
-        const infoHash = xtMatch ? xtMatch[1] : '';
+      if (!displayName) {
+        displayName = `Variant ${i + 1}`;
+      }
 
-        return {
-          guid: `${topicUrl}-magnet-${i}-${infoHash}`,
-          groupid: topicUrl,
-          name: displayName,
-          title: displayName,
-          year: null,
-          language: 'tamil',
-          poster,
-          magnetUrl,
-          infoHash,
-          publishDate: new Date().toISOString(),
-        };
-      });
+      const xtMatch = magnetUrl.match(/urn:btih:([a-zA-Z0-9]+)/i);
+      const infoHash = xtMatch ? xtMatch[1] : '';
 
-      return { poster, items };
-    } catch (err) {
-      clearTimeout(timeout);
-      lastError = err;
-    }
+      return {
+        guid: `${topicUrl}-magnet-${i}-${infoHash}`,
+        groupid: topicUrl,
+        name: displayName,
+        title: displayName,
+        year: null,
+        language: 'tamil',
+        poster,
+        magnetUrl,
+        infoHash,
+        publishDate: new Date().toISOString(),
+      };
+    });
+
+    return { poster, items };
   }
 
   throw lastError || new Error('Failed to fetch topic magnets from all mirrors');
 }
 
-async function fetchSearchHtml(
-  searchQuery: string,
-  baseUrl: string,
-  andOr: 'and' | 'or' = 'and'
-): Promise<{ html: string; successfulBase: string }> {
-  const searchPath = `/index.php?/search/&q=${encodeURIComponent(searchQuery)}&type=forums_topic&search_and_or=${andOr}&sortby=relevancy`;
-  const mirrorsToTry = [baseUrl, ...KNOWN_TAMILMV_MIRRORS.filter(m => m !== baseUrl)];
+async function fetchSearchHtml(searchQuery: string, baseUrl: string): Promise<{ html: string; successfulBase: string }> {
+  const searchPath = `/index.php?/search/&q=${encodeURIComponent(searchQuery)}&type=forums_topic&search_and_or=or&sortby=relevancy`;
+  const currentBase = normalizeTamilMvUrl(baseUrl);
+  const mirrorsToTry = [
+    currentBase,
+    ...KNOWN_TAMILMV_MIRRORS.map(normalizeTamilMvUrl).filter((m) => m !== currentBase),
+  ];
 
   for (const mirror of mirrorsToTry) {
     const targetUrl = `${mirror}${searchPath}`;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    let res: Response | null = null;
+    let text = '';
 
-    try {
-      const res = await fetch(targetUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Connection': 'close',
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 10000);
 
-      if (res.ok) {
-        const text = await res.text();
-        return { html: text, successfulBase: mirror };
+      try {
+        res = await fetch(targetUrl, {
+          headers: {
+            'User-Agent':
+              'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            'Connection': 'close',
+          },
+          signal: controller.signal,
+        });
+        clearTimeout(timeout);
+
+        if (res.ok) {
+          text = await res.text();
+          if (!isIspCourtBlock(text)) {
+            break;
+          }
+          res = null;
+        }
+      } catch {
+        clearTimeout(timeout);
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
       }
-    } catch {
-      clearTimeout(timeout);
+    }
+
+    if (res && res.ok && text && !isIspCourtBlock(text)) {
+      return { html: text, successfulBase: mirror };
     }
   }
 
-  return { html: '', successfulBase: baseUrl };
+  return { html: '', successfulBase: currentBase };
 }
 
 function parseTamilMVSearchHtml(html: string, successfulBase: string, language: Language | 'all'): GroupedItem[] {
@@ -1271,23 +1688,8 @@ function parseTamilMVSearchHtml(html: string, successfulBase: string, language: 
     if (topicUrl.startsWith('//')) topicUrl = 'https:' + topicUrl;
     else if (topicUrl.startsWith('/')) topicUrl = `${successfulBase}${topicUrl}`;
 
-    const forumMatch = str.match(/\/forums\/forum\/(\d+)-([^\/"]*)/i);
+    const forumMatch = str.match(/\/forums\/forum\/(\d+)-/i);
     const forumId = forumMatch ? forumMatch[1] : null;
-    const forumSlug = (forumMatch ? forumMatch[2] : '').toLowerCase();
-
-    // Skip audio, song, and music forum topics (Forum 15 = mp3-songs, Forum 16 = video-songs)
-    if (
-      forumId === '15' ||
-      forumId === '16' ||
-      forumSlug.includes('song') ||
-      forumSlug.includes('mp3') ||
-      forumSlug.includes('music') ||
-      forumSlug.includes('audio') ||
-      /\b(video\s*songs?|mp3\s*songs?|soundtracks?|alac|flac\s*musical|audio\s*track)\b/i.test(rawTitle) ||
-      /\b(original motion picture soundtrack|anirudh ravichander musical|ar rahman musical)\b/i.test(rawTitle)
-    ) {
-      continue;
-    }
 
     const itemLang = detectLanguageFromTitle(rawTitle, forumId);
 
@@ -1362,25 +1764,19 @@ export async function searchTamilMV(
   // Strip generic filler words like "movie", "movies", "film", "padam"
   const cleanQ = trimmed.replace(/\b(movies?|films?|padam|cinema)\b/gi, '').trim() || trimmed;
 
-  // 1. Primary search with search_and_or=and (accurate terms)
-  const { html, successfulBase } = await fetchSearchHtml(trimmed, baseUrl, 'and');
+  // 1. Primary search
+  const { html, successfulBase } = await fetchSearchHtml(trimmed, baseUrl);
   let results = parseTamilMVSearchHtml(html, successfulBase, language);
 
-  // 2. If no results and cleanQ is different from trimmed, try cleanQ with 'and'
+  // 2. If no results and cleanQ is different from trimmed, try cleanQ
   if (results.length === 0 && cleanQ !== trimmed) {
-    const { html: fallbackHtml, successfulBase: fallbackBase } = await fetchSearchHtml(cleanQ, baseUrl, 'and');
+    const { html: fallbackHtml, successfulBase: fallbackBase } = await fetchSearchHtml(cleanQ, baseUrl);
     results = parseTamilMVSearchHtml(fallbackHtml, fallbackBase, language);
   }
 
-  // 3. If still no results for multi-word query, fallback to search_and_or=or
-  if (results.length === 0 && trimmed.includes(' ')) {
-    const { html: orHtml, successfulBase: orBase } = await fetchSearchHtml(trimmed, baseUrl, 'or');
-    results = parseTamilMVSearchHtml(orHtml, orBase, language);
-  }
-
-  // 4. If short query (<= 3 chars) returns 0 results, try with wildcard *
+  // 3. If short query (<= 3 chars) returns 0 results, try with wildcard *
   if (results.length === 0 && cleanQ.length <= 3 && !cleanQ.includes('*')) {
-    const { html: wcHtml, successfulBase: wcBase } = await fetchSearchHtml(`${cleanQ}*`, baseUrl, 'and');
+    const { html: wcHtml, successfulBase: wcBase } = await fetchSearchHtml(`${cleanQ}*`, baseUrl);
     results = parseTamilMVSearchHtml(wcHtml, wcBase, language);
   }
 
@@ -1485,6 +1881,23 @@ export interface TamilMVHomepageData {
   recentlyAdded: GroupedItem[];
 }
 
+let inFlightHomepageData: Promise<TamilMVHomepageData> | null = null;
+
+function getCachedHomepageDataSync(allowStale: boolean = true): TamilMVHomepageData | null {
+  try {
+    const raw = storageService.getItem('tamilmv:homepage_data_v2');
+    if (raw) {
+      const entry: { data: TamilMVHomepageData; timestamp: number } = JSON.parse(raw);
+      if (entry?.data && (entry.data.recentlyAdded?.length || entry.data.topReleases?.length)) {
+        if (allowStale || Date.now() - entry.timestamp < 15 * 60 * 1000) {
+          return entry.data;
+        }
+      }
+    }
+  } catch {}
+  return null;
+}
+
 export async function fetchTamilMVHomepageData(
   forceRefresh: boolean = false,
   customBaseUrl?: string
@@ -1493,134 +1906,179 @@ export async function fetchTamilMVHomepageData(
   const cacheKey = 'tamilmv:homepage_data_v2';
 
   if (!forceRefresh) {
+    const sync = getCachedHomepageDataSync();
+    if (sync) return sync;
+
     try {
-      const raw = storageService.getItem(cacheKey);
+      const raw = await AsyncStorage.getItem(cacheKey);
       if (raw) {
         const entry: { data: TamilMVHomepageData; timestamp: number } = JSON.parse(raw);
-        if (Date.now() - entry.timestamp < 10 * 60 * 1000) {
+        if (Date.now() - entry.timestamp < 15 * 60 * 1000) {
+          try { storageService.setItem(cacheKey, raw); } catch {}
           return entry.data;
         }
       }
     } catch {}
+
+    if (inFlightHomepageData) {
+      return inFlightHomepageData;
+    }
   }
 
-  const mirrorsToTry = [baseUrl, ...KNOWN_TAMILMV_MIRRORS.filter((m) => m !== baseUrl)];
-  let html = '';
-  let successfulBase = baseUrl;
+  const promise = (async () => {
+    const currentBase = normalizeTamilMvUrl(baseUrl);
+    const mirrorsToTry = Array.from(new Set([
+      currentBase,
+      ...KNOWN_TAMILMV_MIRRORS.map(normalizeTamilMvUrl),
+    ]));
+    let html = '';
+    let successfulBase = currentBase;
 
-  for (const mirror of mirrorsToTry) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
-    try {
-      const res = await fetch(mirror, {
-        headers: {
-          'User-Agent':
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Connection': 'close',
-        },
-        signal: controller.signal,
-      });
-      clearTimeout(timeout);
-      if (res.ok) {
-        html = await res.text();
+    for (const mirror of mirrorsToTry) {
+      let res: Response | null = null;
+      let text = '';
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 4000);
+        try {
+          res = await fetch(mirror, {
+            headers: {
+              'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              'Connection': 'close',
+            },
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+          if (res.ok) {
+            text = await res.text();
+            if (!isIspCourtBlock(text)) {
+              break;
+            }
+            res = null;
+          }
+        } catch {
+          clearTimeout(timeout);
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 150));
+          }
+        }
+      }
+
+      if (res && res.ok && text && !isIspCourtBlock(text)) {
+        html = text;
         successfulBase = mirror;
         break;
       }
-    } catch {
-      clearTimeout(timeout);
     }
-  }
 
-  if (!html) {
+    if (!html) {
+      try {
+        const raw = storageService.getItem(cacheKey);
+        if (raw) return JSON.parse(raw).data;
+      } catch {}
+      try {
+        const raw = await AsyncStorage.getItem(cacheKey);
+        if (raw) return JSON.parse(raw).data;
+      } catch {}
+      return { topReleases: [], recentlyAdded: [] };
+    }
+
+    const recIdx = html.indexOf('RECENTLY ADDED');
+    const topIdx = html.indexOf('TOP RELEASES THIS WEEK');
+
+    if (recIdx === -1 && topIdx === -1) {
+      return { topReleases: [], recentlyAdded: [] };
+    }
+
+    const endIdx =
+      html.indexOf('id="elForumRow_', recIdx !== -1 ? recIdx : topIdx) !== -1
+        ? html.indexOf('id="elForumRow_', recIdx !== -1 ? recIdx : topIdx)
+        : html.indexOf('ipsLayout_sidebar', recIdx !== -1 ? recIdx : topIdx) !== -1
+          ? html.indexOf('ipsLayout_sidebar', recIdx !== -1 ? recIdx : topIdx)
+          : (recIdx !== -1 ? recIdx : topIdx) + 80000;
+
+    // Build local poster lookup from cached RSS
+    const posterLookup = new Map<string, string>();
     try {
-      const raw = storageService.getItem(cacheKey);
-      if (raw) return JSON.parse(raw).data;
-    } catch {}
-    return { topReleases: [], recentlyAdded: [] };
-  }
-
-  const recIdx = html.indexOf('RECENTLY ADDED');
-  const topIdx = html.indexOf('TOP RELEASES THIS WEEK');
-
-  if (recIdx === -1 && topIdx === -1) {
-    return { topReleases: [], recentlyAdded: [] };
-  }
-
-  const endIdx =
-    html.indexOf('id="elForumRow_', recIdx !== -1 ? recIdx : topIdx) !== -1
-      ? html.indexOf('id="elForumRow_', recIdx !== -1 ? recIdx : topIdx)
-      : html.indexOf('ipsLayout_sidebar', recIdx !== -1 ? recIdx : topIdx) !== -1
-        ? html.indexOf('ipsLayout_sidebar', recIdx !== -1 ? recIdx : topIdx)
-        : (recIdx !== -1 ? recIdx : topIdx) + 80000;
-
-  // Build local poster lookup from cached RSS
-  const posterLookup = new Map<string, string>();
-  try {
-    const langs: Language[] = ['tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'english'];
-    const cats: Category[] = ['predvd', 'webhd', 'multiaudio', 'hdrip', 'dvd', 'hdtv', 'series'];
-    for (const l of langs) {
-      for (const c of cats) {
-        const raw = storageService.getItem(getCacheKey(l, c));
-        if (raw) {
-          const entry: CacheEntry = JSON.parse(raw);
-          (entry.data || []).forEach((g) => {
-            if (g.name) {
-              const p = g.items.find((i) => i.poster)?.poster;
-              if (p) posterLookup.set(g.name.toLowerCase().trim(), p);
-            }
-          });
+      const langs: Language[] = ['tamil', 'telugu', 'hindi', 'malayalam', 'kannada', 'english'];
+      const cats: Category[] = ['predvd', 'webhd', 'multiaudio', 'hdrip', 'dvd', 'hdtv', 'series'];
+      for (const l of langs) {
+        for (const c of cats) {
+          const raw = storageService.getItem(getCacheKey(l, c));
+          if (raw) {
+            const entry: CacheEntry = JSON.parse(raw);
+            (entry.data || []).forEach((g) => {
+              if (g.name) {
+                const p = g.items.find((i) => i.poster)?.poster;
+                if (p) posterLookup.set(g.name.toLowerCase().trim(), p);
+              }
+            });
+          }
         }
       }
+    } catch {}
+
+    let topReleases: GroupedItem[] = [];
+    let recentlyAdded: GroupedItem[] = [];
+
+    if (topIdx !== -1 && recIdx !== -1 && topIdx < recIdx) {
+      const topHtml = html.substring(topIdx, recIdx);
+      const recHtml = html.substring(recIdx, endIdx);
+      topReleases = parseHomepageLines(topHtml, successfulBase, posterLookup);
+      recentlyAdded = parseHomepageLines(recHtml, successfulBase, posterLookup);
+    } else if (recIdx !== -1) {
+      const recHtml = html.substring(recIdx, endIdx);
+      recentlyAdded = parseHomepageLines(recHtml, successfulBase, posterLookup);
+    } else if (topIdx !== -1) {
+      const topHtml = html.substring(topIdx, endIdx);
+      topReleases = parseHomepageLines(topHtml, successfulBase, posterLookup);
     }
-  } catch {}
 
-  let topReleases: GroupedItem[] = [];
-  let recentlyAdded: GroupedItem[] = [];
+    // Save to cache immediately so UI gets data without waiting for TMDB
+    const result: TamilMVHomepageData = { topReleases, recentlyAdded };
+    try {
+      storageService.setItem(cacheKey, JSON.stringify({ data: result, timestamp: Date.now() }));
+      storageService.setItem(
+        'tamilmv:recently_added',
+        JSON.stringify({ data: recentlyAdded, timestamp: Date.now() })
+      );
+    } catch {}
 
-  if (topIdx !== -1 && recIdx !== -1 && topIdx < recIdx) {
-    const topHtml = html.substring(topIdx, recIdx);
-    const recHtml = html.substring(recIdx, endIdx);
-    topReleases = parseHomepageLines(topHtml, successfulBase, posterLookup);
-    recentlyAdded = parseHomepageLines(recHtml, successfulBase, posterLookup);
-  } else if (recIdx !== -1) {
-    const recHtml = html.substring(recIdx, endIdx);
-    recentlyAdded = parseHomepageLines(recHtml, successfulBase, posterLookup);
-  } else if (topIdx !== -1) {
-    const topHtml = html.substring(topIdx, endIdx);
-    topReleases = parseHomepageLines(topHtml, successfulBase, posterLookup);
-  }
+    // Non-blocking background TMDB poster enrichment
+    Promise.all(
+      topReleases.map(async (group) => {
+        const item = group.items[0];
+        if (item && !item.poster) {
+          try {
+            const poster = await tmdbService.getMoviePoster(
+              item.name || '',
+              item.year || undefined,
+              (group as any).type
+            );
+            if (poster) {
+              item.poster = poster;
+            }
+          } catch {}
+        }
+      })
+    ).then(() => {
+      try {
+        storageService.setItem(cacheKey, JSON.stringify({ data: { topReleases, recentlyAdded }, timestamp: Date.now() }));
+      } catch {}
+    }).catch(() => {});
 
-  // Enrich topReleases missing posters using TMDB so carousel always displays high-res artwork
-  await Promise.all(
-    topReleases.map(async (group) => {
-      const item = group.items[0];
-      if (item && !item.poster) {
-        try {
-          const poster = await tmdbService.getMoviePoster(
-            item.name || '',
-            item.year || undefined,
-            (group as any).type
-          );
-          if (poster) {
-            item.poster = poster;
-          }
-        } catch {}
-      }
-    })
-  );
+    return result;
+  })();
 
-  const result: TamilMVHomepageData = { topReleases, recentlyAdded };
-
+  inFlightHomepageData = promise;
   try {
-    storageService.setItem(cacheKey, JSON.stringify({ data: result, timestamp: Date.now() }));
-    storageService.setItem(
-      'tamilmv:recently_added',
-      JSON.stringify({ data: recentlyAdded, timestamp: Date.now() })
-    );
-  } catch {}
-
-  return result;
+    return await promise;
+  } finally {
+    inFlightHomepageData = null;
+  }
 }
 
 export async function fetchTamilMVTopReleases(
@@ -1640,12 +2098,24 @@ export async function fetchTamilMVRecentlyAdded(
 }
 
 export function useTamilMVTopReleases(language?: Language) {
-  const [groups, setGroups] = useState<GroupedItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [groups, setGroups] = useState<GroupedItem[]>(() => {
+    const cached = getCachedHomepageDataSync(true);
+    if (cached?.topReleases?.length) {
+      if (language && language !== 'tamil') {
+        const filtered = cached.topReleases.filter(
+          (g) => (g.items[0]?.language || detectLanguageFromTitle(g.name || '')).toLowerCase() === language.toLowerCase()
+        );
+        return filtered.length > 0 ? filtered : cached.topReleases;
+      }
+      return cached.topReleases;
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => groups.length === 0);
 
   const load = useCallback(
     async (forceRefresh = false) => {
-      setLoading(true);
+      if (groups.length === 0) setLoading(true);
       try {
         const items = await fetchTamilMVTopReleases(forceRefresh);
         const filtered =
@@ -1656,15 +2126,34 @@ export function useTamilMVTopReleases(language?: Language) {
             : items;
         setGroups(filtered.length > 0 ? filtered : items);
       } catch {
-        setGroups([]);
+        // Keep existing on error
       } finally {
         setLoading(false);
       }
     },
-    [language]
+    [language, groups.length]
   );
 
   useEffect(() => {
+    if (groups.length === 0) {
+      AsyncStorage.getItem('tamilmv:homepage_data_v2').then((raw) => {
+        if (!raw) return;
+        try {
+          const entry = JSON.parse(raw);
+          if (entry?.data?.topReleases?.length) {
+            const items = entry.data.topReleases;
+            const filtered =
+              language && language !== 'tamil'
+                ? items.filter(
+                    (g: any) => (g.items[0]?.language || '').toLowerCase() === language.toLowerCase()
+                  )
+                : items;
+            setGroups(filtered.length > 0 ? filtered : items);
+            setLoading(false);
+          }
+        } catch {}
+      });
+    }
     load(false);
   }, [load]);
 
@@ -1672,12 +2161,24 @@ export function useTamilMVTopReleases(language?: Language) {
 }
 
 export function useTamilMVRecentlyAdded(language?: Language) {
-  const [groups, setGroups] = useState<GroupedItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [groups, setGroups] = useState<GroupedItem[]>(() => {
+    const cached = getCachedHomepageDataSync(true);
+    if (cached?.recentlyAdded?.length) {
+      if (language && language !== 'tamil') {
+        const filtered = cached.recentlyAdded.filter(
+          (g) => (g.items[0]?.language || detectLanguageFromTitle(g.name || '')).toLowerCase() === language.toLowerCase()
+        );
+        return filtered.length > 0 ? filtered : cached.recentlyAdded;
+      }
+      return cached.recentlyAdded;
+    }
+    return [];
+  });
+  const [loading, setLoading] = useState<boolean>(() => groups.length === 0);
 
   const load = useCallback(
     async (forceRefresh = false) => {
-      setLoading(true);
+      if (groups.length === 0) setLoading(true);
       try {
         const items = await fetchTamilMVRecentlyAdded(forceRefresh);
         const filtered =
@@ -1688,15 +2189,34 @@ export function useTamilMVRecentlyAdded(language?: Language) {
             : items;
         setGroups(filtered.length > 0 ? filtered : items);
       } catch {
-        setGroups([]);
+        // Keep existing on error
       } finally {
         setLoading(false);
       }
     },
-    [language]
+    [language, groups.length]
   );
 
   useEffect(() => {
+    if (groups.length === 0) {
+      AsyncStorage.getItem('tamilmv:homepage_data_v2').then((raw) => {
+        if (!raw) return;
+        try {
+          const entry = JSON.parse(raw);
+          if (entry?.data?.recentlyAdded?.length) {
+            const items = entry.data.recentlyAdded;
+            const filtered =
+              language && language !== 'tamil'
+                ? items.filter(
+                    (g: any) => (g.items[0]?.language || '').toLowerCase() === language.toLowerCase()
+                  )
+                : items;
+            setGroups(filtered.length > 0 ? filtered : items);
+            setLoading(false);
+          }
+        } catch {}
+      });
+    }
     load(false);
   }, [load]);
 
@@ -1894,7 +2414,11 @@ export async function fetchTamilMVCategoryPage(
     } catch {}
   }
 
-  const mirrorsToTry = [baseUrl, ...KNOWN_TAMILMV_MIRRORS.filter((m) => m !== baseUrl)];
+  const currentBase = normalizeTamilMvUrl(baseUrl);
+  const mirrorsToTry = [
+    currentBase,
+    ...KNOWN_TAMILMV_MIRRORS.map(normalizeTamilMvUrl).filter((m) => m !== currentBase),
+  ];
 
   for (const mirror of mirrorsToTry) {
     try {

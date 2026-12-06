@@ -1,7 +1,7 @@
 import { getPlatformSpecificPlayers, Players } from "@/utils/MediaPlayer";
 import { showAlert } from "@/utils/platform";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState, useRef, useMemo } from "react";
 import { Platform, Linking, ActivityIndicator, View, Text, StyleSheet, Image, TouchableOpacity } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { ServerConfig } from "@/components/ServerConfig";
@@ -92,6 +92,22 @@ const MediaPlayerScreen: React.FC = () => {
   const { theme } = useTheme();
   const [streamBufferProgress, setStreamBufferProgress] = useState<number>(0);
   const [streamPeers, setStreamPeers] = useState<number>(0);
+
+  const torrentStatusText = useMemo(() => {
+    if (streamBufferProgress >= 100) {
+      return streamPeers > 0
+        ? `Starting playback... 100% (${streamPeers} ${streamPeers === 1 ? 'peer' : 'peers'})`
+        : 'Starting playback... 100%';
+    }
+    if (streamBufferProgress > 0) {
+      return streamPeers > 0
+        ? `Buffering: ${streamBufferProgress}% (${streamPeers} ${streamPeers === 1 ? 'peer' : 'peers'})`
+        : `Buffering: ${streamBufferProgress}%`;
+    }
+    return streamPeers > 0
+      ? `Connecting to ${streamPeers} ${streamPeers === 1 ? 'peer' : 'peers'}... 0%`
+      : 'Connecting to peers... 0%';
+  }, [streamBufferProgress, streamPeers]);
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [isLoadingStream, setIsLoadingStream] = useState<boolean>(true);
   const [streamError, setStreamError] = useState<string>('');
@@ -600,13 +616,7 @@ const MediaPlayerScreen: React.FC = () => {
             <ThemeSpinner
               size={64}
               color={theme.primary}
-              text={
-                streamBufferProgress > 0 && streamBufferProgress < 100
-                  ? `Buffering: ${streamBufferProgress}%`
-                  : (streamBufferProgress >= 100
-                      ? 'Starting playback...'
-                      : (streamPeers > 0 ? `Connecting to ${streamPeers} peers...` : 'Connecting to stream...'))
-              }
+              text={torrentStatusText}
             />
           </View>
         </View>
@@ -630,6 +640,8 @@ const MediaPlayerScreen: React.FC = () => {
         currentStreamIndex={currentStreamIndex}
         onStreamChange={handleStreamChange}
         torrentBufferProgress={streamBufferProgress}
+        torrentBufferText={isTorrent ? torrentStatusText : undefined}
+        torrentPeers={streamPeers}
       />
     </GestureHandlerRootView>
   );

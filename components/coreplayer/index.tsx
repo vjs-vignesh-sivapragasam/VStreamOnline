@@ -43,6 +43,8 @@ export interface ExtendedMediaPlayerProps extends MediaPlayerProps {
     currentStreamIndex?: number;
     onStreamChange?: (index: number) => void;
     torrentBufferProgress?: number;
+    torrentBufferText?: string;
+    torrentPeers?: number;
     isTorrent?: boolean;
 }
 

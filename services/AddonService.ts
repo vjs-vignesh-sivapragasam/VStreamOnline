@@ -490,23 +490,64 @@ class AddonService {
     const q = query.trim();
     if (!q) return [];
 
-    const catalogs = this.getAvailableCatalogs();
-    const enabled = this.getEnabledAddons();
+    let enabled = this.getEnabledAddons();
+    if (enabled.length === 0) {
+      await this.installAddon('https://v3-cinemeta.strem.io/manifest.json', true).catch(() => {});
+      enabled = this.getEnabledAddons();
+    }
+
+    const searchTargets: { addon: InstalledAddon; type: string; catalogId: string; addonName: string }[] = [];
+    const seenCat = new Set<string>();
+
+    for (const addon of enabled) {
+      if (!addon.manifest?.catalogs) continue;
+      for (const cat of addon.manifest.catalogs) {
+        const supportsSearch =
+          cat.extraSupported?.includes('search') ||
+          cat.extra?.some((e) => e.name === 'search') ||
+          cat.id === 'top';
+        if (!supportsSearch) continue;
+        const catKey = `${addon.transportUrl}::${cat.type}::${cat.id}`;
+        if (!seenCat.has(catKey)) {
+          seenCat.add(catKey);
+          searchTargets.push({
+            addon,
+            type: cat.type || 'movie',
+            catalogId: cat.id,
+            addonName: addon.manifest.name,
+          });
+        }
+      }
+    }
+
+    // Fallback if no catalog explicitly advertised 'search'
+    if (searchTargets.length === 0) {
+      for (const addon of enabled) {
+        if (!addon.manifest?.catalogs) continue;
+        for (const cat of addon.manifest.catalogs.slice(0, 2)) {
+          searchTargets.push({
+            addon,
+            type: cat.type || 'movie',
+            catalogId: cat.id,
+            addonName: addon.manifest.name,
+          });
+        }
+      }
+    }
+
     const results: GroupedItem[] = [];
     const seenIds = new Set<string>();
 
-    const searchPromises = catalogs.slice(0, 4).map(async (cat) => {
-      const addon = enabled.find((a) => a.transportUrl === cat.transportUrl);
-      if (!addon) return [];
-      const metas = await this.fetchCatalogMetas(addon, cat.type, cat.catalogId, 0, q);
-      return metas.map((m) => this.metaToGroupedItem(m, cat.addonName));
+    const searchPromises = searchTargets.slice(0, 6).map(async (target) => {
+      const metas = await this.fetchCatalogMetas(target.addon, target.type, target.catalogId, 0, q);
+      return metas.map((m) => this.metaToGroupedItem(m, target.addonName));
     });
 
     const settled = await Promise.allSettled(searchPromises);
     for (const res of settled) {
       if (res.status === 'fulfilled' && Array.isArray(res.value)) {
         for (const item of res.value) {
-          const id = (item as any).imdbId || item.name;
+          const id = (item as any).imdbId || `${item.name}-${item.year || ''}`;
           if (id && !seenIds.has(id)) {
             seenIds.add(id);
             results.push(item);

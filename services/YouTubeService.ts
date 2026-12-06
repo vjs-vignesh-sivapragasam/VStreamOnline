@@ -21,9 +21,30 @@ export function formatPublishedTime(published?: string): string {
   if (!published || typeof published !== 'string') return '';
   const trimmed = published.trim();
   if (!trimmed) return '';
-  if (trimmed.toUpperCase() === 'LIVE') return '🔴 LIVE';
+  if (trimmed.toUpperCase() === 'LIVE') return '?? LIVE';
+
+  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
+    const ms = Date.parse(trimmed);
+    if (!isNaN(ms)) {
+      const diffSec = Math.max(1, Math.floor((Date.now() - ms) / 1000));
+      const units: [number, string][] = [
+        [31536000, 'year'],
+        [2592000, 'month'],
+        [604800, 'week'],
+        [86400, 'day'],
+        [3600, 'hour'],
+        [60, 'minute'],
+      ];
+      for (const [secs, label] of units) {
+        const count = Math.floor(diffSec / secs);
+        if (count >= 1) return `${count} ${count === 1 ? label : label + 's'} ago`;
+      }
+      return `${diffSec} ${diffSec === 1 ? 'second' : 'seconds'} ago`;
+    }
+  }
 
   return trimmed
+    .replace(/^Streamed\s+/i, '')
     .replace(/\b(\d+)\s*s\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'second' : 'seconds'} ago`)
     .replace(/\b(\d+)\s*m\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'minute' : 'minutes'} ago`)
     .replace(/\b(\d+)\s*h\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'hour' : 'hours'} ago`)
@@ -31,6 +52,24 @@ export function formatPublishedTime(published?: string): string {
     .replace(/\b(\d+)\s*w\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'week' : 'weeks'} ago`)
     .replace(/\b(\d+)\s*mo\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'month' : 'months'} ago`)
     .replace(/\b(\d+)\s*y\s+ago\b/i, (_, n) => `${n} ${n === '1' ? 'year' : 'years'} ago`);
+}
+
+function extractPublishedTime(v: any, isLive: boolean): string {
+  let raw =
+    v?.publishedTimeText?.simpleText ||
+    v?.publishedTimeText?.runs?.map((r: any) => r.text).join('') ||
+    '';
+
+  if (!raw) {
+    const a11yLabel = String(v?.title?.accessibility?.accessibilityData?.label || '');
+    const match = a11yLabel.match(/\b(\d+\s+(?:second|minute|hour|day|week|month|year)s?\s+ago)\b/i);
+    if (match) raw = match[1];
+  }
+
+  if (!raw && isLive) {
+    raw = 'LIVE';
+  }
+  return formatPublishedTime(raw);
 }
 
 export interface YouTubeSearchResult {
@@ -483,15 +522,7 @@ class YouTubeService {
               b.metadataBadgeRenderer?.style?.toLowerCase().includes('live')
             ) || v.style === 'BADGE_STYLE_TYPE_LIVE_NOW';
 
-            let rawPublished =
-              v.publishedTimeText?.simpleText ||
-              v.publishedTimeText?.runs?.map((r: any) => r.text).join('') ||
-              '';
-
-            if (!rawPublished && isLive) {
-              rawPublished = 'LIVE';
-            }
-            const published = formatPublishedTime(rawPublished);
+            const published = extractPublishedTime(v, isLive);
 
             videos.push({
               id: v.videoId,
@@ -611,15 +642,7 @@ class YouTubeService {
               b.metadataBadgeRenderer?.style?.toLowerCase().includes('live')
             ) || v.style === 'BADGE_STYLE_TYPE_LIVE_NOW';
 
-            let rawPublished =
-              v.publishedTimeText?.simpleText ||
-              v.publishedTimeText?.runs?.map((r: any) => r.text).join('') ||
-              '';
-
-            if (!rawPublished && isLive) {
-              rawPublished = 'LIVE';
-            }
-            const published = formatPublishedTime(rawPublished);
+            const published = extractPublishedTime(v, isLive);
 
             videos.push({
               id: v.videoId,

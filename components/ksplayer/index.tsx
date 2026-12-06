@@ -53,6 +53,8 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     currentStreamIndex = 0,
     onStreamChange,
     torrentBufferProgress,
+    torrentBufferText,
+    torrentPeers,
 }) => {
     if (!isKSPlayerAvailable()) {
         const { MediaPlayer: NativePlayer } = require('@/components/nativeplayer');
@@ -70,6 +72,8 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 currentStreamIndex={currentStreamIndex}
                 onStreamChange={onStreamChange}
                 torrentBufferProgress={torrentBufferProgress}
+                torrentBufferText={torrentBufferText}
+                torrentPeers={torrentPeers}
             />
         );
     }
@@ -602,6 +606,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 isBuffering={playerState.isBuffering}
                 hasStartedPlaying={playerState.isReady}
                 bufferProgress={effectiveBufferPct}
+                bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
             />
 
             <WaitingLobby
@@ -609,6 +614,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 isBuffering={playerState.isBuffering}
                 opacity={bufferOpacity}
                 bufferProgress={effectiveBufferPct}
+                bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
             />
 
             {/* SUBTITLE DISPLAY – rendered over video, below controls */}

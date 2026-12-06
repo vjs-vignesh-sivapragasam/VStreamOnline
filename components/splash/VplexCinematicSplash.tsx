@@ -292,27 +292,27 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
   const auraOpacity = useRef(new Animated.Value(0.4)).current;
   const flareOpacity = useRef(new Animated.Value(0)).current;
 
-  // 2. Letter 'V'
-  const vTranslateX = useRef(new Animated.Value(-65)).current;
-  const vScale = useRef(new Animated.Value(0.82)).current;
+  // 2. Letter 'V' (Netflix-style scale-down snap-in)
+  const vTranslateX = useRef(new Animated.Value(0)).current;
+  const vScale = useRef(new Animated.Value(2.4)).current;
   const vOpacity = useRef(new Animated.Value(0)).current;
 
-  // 3. Staggered 'plex' letters
-  const pTranslateY = useRef(new Animated.Value(14)).current;
+  // 3. Staggered 'P-L-E-X' letters (Netflix-style one-by-one pop & snap)
+  const pTranslateY = useRef(new Animated.Value(0)).current;
   const pOpacity = useRef(new Animated.Value(0)).current;
-  const pScale = useRef(new Animated.Value(0.92)).current;
+  const pScale = useRef(new Animated.Value(2.2)).current;
 
-  const lTranslateY = useRef(new Animated.Value(14)).current;
+  const lTranslateY = useRef(new Animated.Value(0)).current;
   const lOpacity = useRef(new Animated.Value(0)).current;
-  const lScale = useRef(new Animated.Value(0.92)).current;
+  const lScale = useRef(new Animated.Value(2.2)).current;
 
-  const eTranslateY = useRef(new Animated.Value(14)).current;
+  const eTranslateY = useRef(new Animated.Value(0)).current;
   const eOpacity = useRef(new Animated.Value(0)).current;
-  const eScale = useRef(new Animated.Value(0.92)).current;
+  const eScale = useRef(new Animated.Value(2.2)).current;
 
-  const xTranslateY = useRef(new Animated.Value(14)).current;
+  const xTranslateY = useRef(new Animated.Value(0)).current;
   const xOpacity = useRef(new Animated.Value(0)).current;
-  const xScale = useRef(new Animated.Value(0.92)).current;
+  const xScale = useRef(new Animated.Value(2.2)).current;
 
   // 4. Signature Chevron Glow & Light Sweep
   const chevronScale = useRef(new Animated.Value(1)).current;
@@ -394,12 +394,20 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       Vibration.cancel();
     } catch {}
 
-    Animated.timing(masterFade, {
-      toValue: 0,
-      duration: 450,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(() => {
+    Animated.parallel([
+      Animated.timing(logoSettleScale, {
+        toValue: 1.32,
+        duration: 460,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(masterFade, {
+        toValue: 0,
+        duration: 460,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
       onAnimationCompleteRef.current?.();
     });
   }, [masterFade]);
@@ -463,126 +471,102 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       }),
     ]).start();
 
-    // 1. T = 1.0s: V Reveal + Vibration Starts Smoothly
+    // 1. T = 400ms: 'V' Netflix-style zoom-snap reveal
     const timerV = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('start');
 
       Animated.parallel([
-        Animated.timing(vTranslateX, {
-          toValue: 0,
-          duration: 650,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
-          useNativeDriver: true,
-        }),
         Animated.timing(vScale, {
           toValue: 1.0,
-          duration: 650,
+          duration: 380,
           easing: Easing.bezier(0.16, 1, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(vOpacity, {
           toValue: 1.0,
-          duration: 450,
+          duration: 240,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 1000);
+    }, 400);
 
-    // 2. T = 1.35s - 2.1s: Staggered P-L-E-X Reveal
+    // 2. T = 760ms -> 1780ms: One-by-one Netflix-style P -> L -> E -> X snap-in
     const timerP = setTimeout(() => {
       if (!isMounted) return;
+      triggerHaptic('start');
       Animated.parallel([
-        Animated.timing(pTranslateY, {
-          toValue: 0,
-          duration: 480,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
         Animated.timing(pScale, {
           toValue: 1.0,
-          duration: 480,
+          duration: 340,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(pOpacity, {
           toValue: 1.0,
-          duration: 400,
+          duration: 220,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 1350);
+    }, 760);
 
     const timerL = setTimeout(() => {
       if (!isMounted) return;
+      triggerHaptic('start');
       Animated.parallel([
-        Animated.timing(lTranslateY, {
-          toValue: 0,
-          duration: 480,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
         Animated.timing(lScale, {
           toValue: 1.0,
-          duration: 480,
+          duration: 340,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(lOpacity, {
           toValue: 1.0,
-          duration: 400,
+          duration: 220,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 1550);
+    }, 1100);
 
-    // Vibration swell as plex letters lock into place
     const timerPlexSwell = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('swell');
-    }, 1650);
+    }, 1440);
 
     const timerE = setTimeout(() => {
       if (!isMounted) return;
       Animated.parallel([
-        Animated.timing(eTranslateY, {
-          toValue: 0,
-          duration: 480,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
         Animated.timing(eScale, {
           toValue: 1.0,
-          duration: 480,
+          duration: 340,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(eOpacity, {
           toValue: 1.0,
-          duration: 400,
+          duration: 220,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 1750);
+    }, 1440);
 
     const timerX = setTimeout(() => {
       if (!isMounted) return;
+      triggerHaptic('swell');
       Animated.parallel([
-        Animated.timing(xTranslateY, {
-          toValue: 0,
-          duration: 480,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }),
         Animated.timing(xScale, {
           toValue: 1.0,
-          duration: 480,
+          duration: 360,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
           useNativeDriver: true,
         }),
         Animated.timing(xOpacity, {
           toValue: 1.0,
-          duration: 400,
+          duration: 220,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 1950);
+    }, 1780);
 
     // 3. T = 2.4s: Signature Chevron Light Sweep Effect + Vibration Climax Peak
     const timerSignature = setTimeout(() => {

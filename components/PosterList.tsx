@@ -131,6 +131,7 @@ const PosterItem = React.memo(({
   showYear?: boolean;
 }) => {
   const [imgError, setImgError] = useState(false);
+  const [triedTmdbFallback, setTriedTmdbFallback] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
 
   const titleKey = useMemo(() => {
@@ -138,28 +139,18 @@ const PosterItem = React.memo(({
   }, [item.name, item.year, item.type]);
 
   const [posterUri, setPosterUri] = useState<string | null>(() => {
-    if (item.poster) return item.poster;
-    return globalPosterCache.get(titleKey) || null;
+    const cached = globalPosterCache.get(titleKey);
+    if (cached) return cached;
+    return item.poster || null;
   });
 
-  useEffect(() => {
-    if (item.poster) {
-      setPosterUri(item.poster);
-      globalPosterCache.set(titleKey, item.poster);
-      schedulePersistGlobalPosterCache();
+  const fetchTmdbPoster = useCallback((isMountedRef: { current: boolean }) => {
+    if (!item.name) {
+      if (isMountedRef.current) setImgError(true);
       return;
     }
-
-    if (globalPosterCache.has(titleKey)) {
-      setPosterUri(globalPosterCache.get(titleKey) || null);
-      return;
-    }
-
-    if (!item.name) return;
-
-    let isMounted = true;
     posterQueue.enqueue(async () => {
-      if (!isMounted) return;
+      if (!isMountedRef.current) return;
       try {
         const poster = await tmdbService.getMoviePoster(
           item.name,
@@ -169,19 +160,57 @@ const PosterItem = React.memo(({
         if (poster) {
           globalPosterCache.set(titleKey, poster);
           schedulePersistGlobalPosterCache();
-          if (isMounted) setPosterUri(poster);
-        } else {
-          globalPosterCache.set(titleKey, null);
+          if (isMountedRef.current) {
+            setImgError(false);
+            setPosterUri(poster);
+          }
+        } else if (isMountedRef.current) {
+          setImgError(true);
         }
       } catch {
-        globalPosterCache.set(titleKey, null);
+        if (isMountedRef.current) setImgError(true);
       }
     });
+  }, [item.name, item.year, item.type, titleKey]);
+
+  useEffect(() => {
+    setImgError(false);
+    setTriedTmdbFallback(false);
+
+    const cached = globalPosterCache.get(titleKey);
+    if (cached) {
+      setPosterUri(cached);
+      return;
+    }
+
+    if (item.poster) {
+      setPosterUri(item.poster);
+      return;
+    }
+
+    if (!item.name) return;
+    const isMountedRef = { current: true };
+    setTriedTmdbFallback(true);
+    fetchTmdbPoster(isMountedRef);
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
     };
-  }, [item.poster, item.name, item.year, item.type, titleKey]);
+  }, [item.poster, item.name, item.year, item.type, titleKey, fetchTmdbPoster]);
+
+  const handleImageError = useCallback(() => {
+    if (!triedTmdbFallback && item.name) {
+      setTriedTmdbFallback(true);
+      // Clear broken cached URL if it came from item.poster
+      if (globalPosterCache.get(titleKey) === posterUri) {
+        globalPosterCache.delete(titleKey);
+      }
+      const isMountedRef = { current: true };
+      fetchTmdbPoster(isMountedRef);
+    } else {
+      setImgError(true);
+    }
+  }, [triedTmdbFallback, item.name, titleKey, posterUri, fetchTmdbPoster]);
 
   const handlePress = async () => {
     if (await isHapticsSupported()) {
@@ -204,7 +233,7 @@ const PosterItem = React.memo(({
     });
   };
 
-  const activePoster = posterUri || item.poster;
+  const activePoster = posterUri || (!triedTmdbFallback ? item.poster : null);
 
   return (
     <Pressable
@@ -220,8 +249,8 @@ const PosterItem = React.memo(({
       <View style={{ position: 'relative' }}>
         {activePoster && !imgError ? (
           <Image
-            source={{ uri: activePoster, cache: 'force-cache' as any }}
-            onError={() => setImgError(true)}
+            source={{ uri: activePoster }}
+            onError={handleImageError}
             style={[styles.posterImage, { width: posterWidth, height: posterHeight }]}
             resizeMode="cover"
           />

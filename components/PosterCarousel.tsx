@@ -63,6 +63,15 @@ function pickItemFromGroup(
 // Languages that have no 'series' forum category
 const NO_SERIES_LANGUAGES: Language[] = ['hindi', 'telugu', 'malayalam', 'kannada'];
 
+const LANG_ISO_MAP: Record<Language, string> = {
+    tamil: 'ta',
+    english: 'en',
+    hindi: 'hi',
+    telugu: 'te',
+    malayalam: 'ml',
+    kannada: 'kn',
+};
+
 // ─── Carousel Slide Item Component (matching highlighted design) ────────────
 
 interface SlideItemProps {
@@ -143,7 +152,7 @@ const CarouselSlideItem = ({
     );
 };
 
-// ─── Component ────────────────────────────────────────────────────────────────
+// ??? Component ????????????????????????????????????????????????????????????????
 
 export default function PosterCarousel({
 
@@ -163,15 +172,14 @@ export default function PosterCarousel({
     const autoPlayRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const hasSeriesCategory = !NO_SERIES_LANGUAGES.includes(filter);
+    const [tmdbFallbackItems, setTmdbFallbackItems] = useState<CarouselItem[]>([]);
+    const [tmdbLoading, setTmdbLoading] = useState(false);
 
     const { groups: topReleasesGroups, loading: topLoading } = useTamilMVTopReleases(filter);
     const { groups: preDvdGroups } = useTamilMV(filter, 'predvd');
     const { groups: movieGroups, loading: moviesLoading } = useTamilMV(filter, 'webhd');
     const { groups: seriesGroups, loading: seriesLoading } = useTamilMV(filter, hasSeriesCategory ? 'series' : 'webhd');
-
-    const loading = (topLoading && moviesLoading) || (!topReleasesGroups.length && moviesLoading);
-
-    const data: CarouselItem[] = React.useMemo(() => {
+    const tamilMvData: CarouselItem[] = React.useMemo(() => {
         const seenTitles = new Set<string>();
 
         // 1. Load all "Top Releases This Week" into the slideshow
@@ -229,13 +237,87 @@ export default function PosterCarousel({
         return interleaved.slice(0, 15);
     }, [topReleasesGroups, preDvdGroups, movieGroups, seriesGroups, hasSeriesCategory]);
 
+    // Fallback to TMDB language discovery when TamilMV returns no carousel items
+    useEffect(() => {
+        let isMounted = true;
+        if (tamilMvData.length > 0) return;
+
+        const iso = LANG_ISO_MAP[filter] || 'ta';
+        setTmdbLoading(true);
+        Promise.all([
+            tmdbService.discoverByLanguage(iso, 'movie', 1).catch(() => ({ items: [] })),
+            tmdbService.discoverByLanguage(iso, 'tv', 1).catch(() => ({ items: [] })),
+        ])
+            .then(([moviesRes, tvRes]) => {
+                if (!isMounted) return;
+                const toSlide = (item: any, mediaType: 'movie' | 'series'): CarouselItem | null => {
+                    if (!item?.posterUrl) return null;
+                    const syntheticId = `tmdb-${mediaType}-${item.id}`;
+                    const torrentItem: TorrentItem = {
+                        guid: syntheticId,
+                        groupid: syntheticId,
+                        title: item.title,
+                        magnetUrl: '',
+                        infoHash: '',
+                        poster: item.posterUrl,
+                        language: filter,
+                        name: item.title,
+                        year: item.year || '',
+                        publishDate: item.year ? `${item.year}-01-01` : '',
+                    };
+                    return {
+                        id: syntheticId,
+                        title: item.title,
+                        posterUrl: item.posterUrl,
+                        magnetUrl: '',
+                        infoHash: '',
+                        publishDate: torrentItem.publishDate,
+                        year: item.year,
+                        type: mediaType,
+                        groupid: syntheticId,
+                        guid: syntheticId,
+                        allItems: [torrentItem],
+                    };
+                };
+
+                const movieSlides = (moviesRes.items || [])
+                    .map((i) => toSlide(i, 'movie'))
+                    .filter((i): i is CarouselItem => Boolean(i))
+                    .slice(0, 8);
+                const tvSlides = (tvRes.items || [])
+                    .map((i) => toSlide(i, 'series'))
+                    .filter((i): i is CarouselItem => Boolean(i))
+                    .slice(0, 4);
+
+                const combined: CarouselItem[] = [];
+                const maxLen = Math.max(movieSlides.length, tvSlides.length);
+                for (let i = 0; i < maxLen; i++) {
+                    if (movieSlides[i]) combined.push(movieSlides[i]);
+                    if (tvSlides[i]) combined.push(tvSlides[i]);
+                }
+                setTmdbFallbackItems(combined.slice(0, 12));
+            })
+            .finally(() => {
+                if (isMounted) setTmdbLoading(false);
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [filter, tamilMvData.length]);
+
+    const data = tamilMvData.length > 0 ? tamilMvData : tmdbFallbackItems;
+    const loading =
+        data.length === 0 &&
+        ((topLoading && moviesLoading) || (!topReleasesGroups.length && moviesLoading) || tmdbLoading);
+
     useEffect(() => {
         setActiveIndex(0);
         flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
     }, [filter]);
 
     useEffect(() => {
-        const sub = Dimensions.addEventListener('change', ({ window }) => {
+        const sub = Dimensions.addEventListener('change', ({ window }: { window: any }) => {
             setDimensions({
                 width: window.width,
                 height: window.height,
@@ -246,8 +328,8 @@ export default function PosterCarousel({
     }, []);
 
     const carouselHeight = dimensions.isLandscape
-        ? dimensions.height * 0.95
-        : Math.min(Math.max(dimensions.height * 0.58, 460), 540);
+        ? dimensions.height * 0.75
+        : Math.min(Math.max(dimensions.height * 0.44, 340), 420);
 
     useEffect(() => {
         if (autoPlay && data.length > 1) {

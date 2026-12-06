@@ -190,6 +190,12 @@ const VideoCard = memo<VideoCardProps>(({
             <Text style={styles.durationText}>{item.duration}</Text>
           </View>
         ) : null}
+
+        {!isLoading && item.published ? (
+          <View style={styles.publishedBadge}>
+            <Text style={styles.publishedBadgeText}>{formatPublishedTime(item.published)}</Text>
+          </View>
+        ) : null}
       </View>
 
       {/* Video Metadata & Actions Row */}
@@ -1039,7 +1045,10 @@ export default function YouTubeScreen() {
                 <View style={styles.ytLogoBox}>
                   <Ionicons name="play" size={11} color="#ffffff" style={styles.ytPlayTriangle} />
                 </View>
-                <Text style={styles.logoText}>Premium</Text>
+                <View>
+                  <Text style={styles.logoText}>Premium</Text>
+                  <Text style={styles.logoSubtitle}>Ad-Free YouTube</Text>
+                </View>
               </TouchableOpacity>
 
               {/* Top Header Icons: Search, Profile Avatar */}
@@ -1808,6 +1817,27 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 12,
     fontWeight: '600',
+  },
+  logoSubtitle: {
+    color: '#8E8E93',
+    fontSize: 10.5,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    marginTop: -2,
+  },
+  publishedBadge: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 5,
+  },
+  publishedBadgeText: {
+    color: '#ffffff',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
   durationBadge: {
     position: 'absolute',
