@@ -45,19 +45,42 @@ import Animated, {
 } from 'react-native-reanimated';
 import { DefaultPosterImgXml } from '@/utils/Svg';
 
-const NETFLIX_LOGO = require('@/assets/images/netflix-logo.png');
 const PRIME_LOGO = require('@/assets/images/prime-logo.png');
 
 interface OttPlatformConfig {
-  key: 'netflix' | 'prime' | 'disney' | 'appletv' | 'max' | 'hulu';
+  key:
+    | 'netflix'
+    | 'prime'
+    | 'disney'
+    | 'appletv'
+    | 'max'
+    | 'hulu'
+    | 'jiocinema'
+    | 'zee5'
+    | 'sonyliv'
+    | 'sunnxt'
+    | 'aha'
+    | 'hoichoi'
+    | 'crunchyroll'
+    | 'paramount'
+    | 'peacock'
+    | 'lionsgate'
+    | 'mubi';
   name: string;
   providerId: string;
   accentColor: string;
   bgColor: string;
   borderColor: string;
+  defaultRegion?: 'IN' | 'US';
   logoImage?: any;
   svgXml?: string;
 }
+
+const NETFLIX_SVG = `<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M18 8H27V56H18V8Z" fill="#B20710"/>
+  <path d="M37 8H46V56H37V8Z" fill="#B20710"/>
+  <path d="M18 8H27L46 56H37L18 8Z" fill="#E50914"/>
+</svg>`;
 
 const DISNEY_SVG = `<svg viewBox="0 0 120 56" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path d="M22 14C36 6 58 6 70 15" stroke="#53B8FF" stroke-width="3" stroke-linecap="round"/>
@@ -78,15 +101,77 @@ const HULU_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org
   <text x="20" y="34" fill="#1CE783" font-family="sans-serif" font-size="30" font-weight="900" letter-spacing="0.5">hulu</text>
 </svg>`;
 
+
+const JIOCINEMA_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="24" cy="24" r="13" fill="#D9008D"/>
+  <path d="M20 18L30 24L20 30V18Z" fill="#FFFFFF"/>
+  <text x="44" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="900" letter-spacing="0.3">Jio</text>
+</svg>`;
+
+const ZEE5_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="14" y="34" fill="#FFFFFF" font-family="sans-serif" font-size="28" font-weight="900" letter-spacing="1">ZEE</text>
+  <text x="72" y="34" fill="#A855F7" font-family="sans-serif" font-size="30" font-weight="900">5</text>
+</svg>`;
+
+const SONYLIV_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="12" y="32" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="800">Sony</text>
+  <text x="66" y="32" fill="#F59E0B" font-family="sans-serif" font-size="24" font-weight="900">LIV</text>
+</svg>`;
+
+const SUNNXT_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="22" cy="24" r="10" fill="#FF6B00"/>
+  <text x="38" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="20" font-weight="900" letter-spacing="0.4">SUN</text>
+</svg>`;
+
+const AHA_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="35" fill="#FF6D00" font-family="sans-serif" font-size="32" font-weight="900" letter-spacing="0.5">aha</text>
+</svg>`;
+
+const HOICHOI_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="33" fill="#FF2E63" font-family="sans-serif" font-size="24" font-weight="900" letter-spacing="0.4">hoichoi</text>
+</svg>`;
+
+const CRUNCHYROLL_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="30" cy="24" r="14" fill="#F47521"/>
+  <circle cx="33" cy="22" r="6" fill="#1A0E05"/>
+  <text x="52" y="31" fill="#F47521" font-family="sans-serif" font-size="20" font-weight="900">CR</text>
+</svg>`;
+
+const PARAMOUNT_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M36 12L24 36H48L36 12Z" fill="#0064FF"/>
+  <path d="M22 14C28 9 44 9 50 14" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="56" y="33" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="900">+</text>
+</svg>`;
+
+const PEACOCK_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="32" fill="#FFFFFF" font-family="sans-serif" font-size="21" font-weight="800">peacock</text>
+  <circle cx="102" cy="18" r="3" fill="#F59E0B"/>
+  <circle cx="102" cy="26" r="3" fill="#10B981"/>
+  <circle cx="102" cy="34" r="3" fill="#3B82F6"/>
+</svg>`;
+
+const LIONSGATE_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="25" fill="#FFFFFF" font-family="sans-serif" font-size="14" font-weight="900" letter-spacing="1">LIONSGATE</text>
+  <text x="10" y="40" fill="#F59E0B" font-family="sans-serif" font-size="12" font-weight="800" letter-spacing="2">PLAY</text>
+</svg>`;
+
+const MUBI_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="22" cy="18" r="4" fill="#FFFFFF"/>
+  <circle cx="34" cy="18" r="4" fill="#FFFFFF"/>
+  <circle cx="22" cy="30" r="4" fill="#FFFFFF"/>
+  <circle cx="34" cy="30" r="4" fill="#FFFFFF"/>
+  <text x="46" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="21" font-weight="900" letter-spacing="1.2">MUBI</text>
+</svg>`;
+
 const OTT_PLATFORMS: OttPlatformConfig[] = [
   {
     key: 'netflix',
     name: 'Netflix',
     providerId: '8',
     accentColor: '#E50914',
-    bgColor: '#000000',
+    bgColor: '#1E080C',
     borderColor: 'rgba(229, 9, 20, 0.4)',
-    logoImage: NETFLIX_LOGO,
+    svgXml: NETFLIX_SVG,
   },
   {
     key: 'prime',
@@ -131,7 +216,116 @@ const OTT_PLATFORMS: OttPlatformConfig[] = [
     accentColor: '#1CE783',
     bgColor: '#081D14',
     borderColor: 'rgba(28, 231, 131, 0.35)',
+    defaultRegion: 'US',
     svgXml: HULU_SVG,
+  },
+  {
+    key: 'jiocinema',
+    name: 'JioCinema',
+    providerId: '220',
+    accentColor: '#D9008D',
+    bgColor: '#24061B',
+    borderColor: 'rgba(217, 0, 141, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: JIOCINEMA_SVG,
+  },
+  {
+    key: 'zee5',
+    name: 'ZEE5',
+    providerId: '232',
+    accentColor: '#A855F7',
+    bgColor: '#1A0B2E',
+    borderColor: 'rgba(168, 85, 247, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: ZEE5_SVG,
+  },
+  {
+    key: 'sonyliv',
+    name: 'SonyLIV',
+    providerId: '237',
+    accentColor: '#F59E0B',
+    bgColor: '#1F1406',
+    borderColor: 'rgba(245, 158, 11, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: SONYLIV_SVG,
+  },
+  {
+    key: 'sunnxt',
+    name: 'Sun NXT',
+    providerId: '309',
+    accentColor: '#FF6B00',
+    bgColor: '#261004',
+    borderColor: 'rgba(255, 107, 0, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: SUNNXT_SVG,
+  },
+  {
+    key: 'aha',
+    name: 'Aha',
+    providerId: '532',
+    accentColor: '#FF6D00',
+    bgColor: '#241004',
+    borderColor: 'rgba(255, 109, 0, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: AHA_SVG,
+  },
+  {
+    key: 'hoichoi',
+    name: 'Hoichoi',
+    providerId: '315',
+    accentColor: '#FF2E63',
+    bgColor: '#260611',
+    borderColor: 'rgba(255, 46, 99, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: HOICHOI_SVG,
+  },
+  {
+    key: 'crunchyroll',
+    name: 'Crunchyroll',
+    providerId: '283',
+    accentColor: '#F47521',
+    bgColor: '#261205',
+    borderColor: 'rgba(244, 117, 33, 0.42)',
+    svgXml: CRUNCHYROLL_SVG,
+  },
+  {
+    key: 'paramount',
+    name: 'Paramount+',
+    providerId: '531',
+    accentColor: '#0064FF',
+    bgColor: '#051436',
+    borderColor: 'rgba(0, 100, 255, 0.42)',
+    defaultRegion: 'US',
+    svgXml: PARAMOUNT_SVG,
+  },
+  {
+    key: 'peacock',
+    name: 'Peacock',
+    providerId: '386',
+    accentColor: '#F59E0B',
+    bgColor: '#18181D',
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    defaultRegion: 'US',
+    svgXml: PEACOCK_SVG,
+  },
+  {
+    key: 'lionsgate',
+    name: 'Lionsgate Play',
+    providerId: '561',
+    accentColor: '#F59E0B',
+    bgColor: '#1C1406',
+    borderColor: 'rgba(245, 158, 11, 0.38)',
+    defaultRegion: 'IN',
+    svgXml: LIONSGATE_SVG,
+  },
+  {
+    key: 'mubi',
+    name: 'MUBI',
+    providerId: '11',
+    accentColor: '#3B82F6',
+    bgColor: '#0A1633',
+    borderColor: 'rgba(59, 130, 246, 0.4)',
+    svgXml: MUBI_SVG,
   },
 ];
 
@@ -952,10 +1146,14 @@ const SearchScreen = () => {
       setSelectedCategory('all');
       setOttViewMode('categories');
       setSelectedOttCategory(null);
+      const targetRegion = platform.defaultRegion ?? ottRegion;
+      if (targetRegion !== ottRegion) {
+        setOttRegion(targetRegion);
+      }
       setOttPage(1);
       setOttItems([]);
       setOttCategorySections([]);
-      loadOttCategories(platform, ottRegion);
+      loadOttCategories(platform, targetRegion);
     },
     [loadOttCategories, ottRegion]
   );
@@ -1474,7 +1672,8 @@ const SearchScreen = () => {
             <View style={styles.headerTitleCol}>
               <Text style={styles.headerTitle}>Search</Text>
               <Text style={styles.headerSubtitle}>Instant movies, series & streaming catalogs</Text>
-            </View>
+            </View>
+
             {isTamilMvWorking && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <TouchableOpacity

@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { AppState, Modal, Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/Themed';
 import { useTheme } from '@/contexts/ThemeContext';
 import { subscriptionService } from '@/services/SubscriptionService';
 
-export function SubscriptionPaywallModal() {
+export function SubscriptionPaywallModal({ ready = true }: { ready?: boolean }) {
   const { theme } = useTheme();
   const pathname = usePathname();
   const [hasAccess, setHasAccess] = useState(() => subscriptionService.hasAccess());
+  const [isBlocked, setIsBlocked] = useState(() => subscriptionService.isBlocked());
   const [monthlyPrice, setMonthlyPrice] = useState(
     () => subscriptionService.getRemoteConfig().monthlyPriceInr
   );
@@ -17,63 +18,103 @@ export function SubscriptionPaywallModal() {
   useEffect(() => {
     const syncLocal = () => {
       setHasAccess(subscriptionService.hasAccess());
+      setIsBlocked(subscriptionService.isBlocked());
       setMonthlyPrice(subscriptionService.getRemoteConfig().monthlyPriceInr);
     };
 
+    const syncRemote = () => {
+      Promise.all([
+        subscriptionService.syncRemoteConfig(),
+        subscriptionService.syncDeviceStatus(),
+      ])
+        .then(syncLocal)
+        .catch(() => {});
+    };
+
     syncLocal();
-    subscriptionService.syncRemoteConfig().then(syncLocal).catch(() => {});
+    subscriptionService.registerOrTouchDeviceLaunch().then(syncLocal).catch(() => {});
+    syncRemote();
 
     const unsub = subscriptionService.subscribe(syncLocal);
     const localTimer = setInterval(syncLocal, 5000);
-    const remoteTimer = setInterval(() => {
-      subscriptionService.syncRemoteConfig().then(syncLocal).catch(() => {});
-    }, 30000);
+    const remoteTimer = setInterval(syncRemote, 30000);
+
+    const appStateSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        syncRemote();
+      }
+    });
 
     return () => {
       unsub();
       clearInterval(localTimer);
       clearInterval(remoteTimer);
+      appStateSub.remove();
     };
-  }, [pathname]);
+  }, []);
 
-  // Allow the user to interact with the subscription payment screen itself
+  if (Platform.OS === 'ios' || !ready) return null;
+
+  // Allow the user to interact with the subscription payment screen unless the device is blocked
   const isOnSubscriptionScreen = pathname === '/settings/subscription';
-  const visible = !hasAccess && !isOnSubscriptionScreen;
+  const visible = isBlocked || (!hasAccess && !isOnSubscriptionScreen);
 
   if (!visible) return null;
 
   return (
     <Modal
       visible={visible}
-      transparent
+      transparent={false}
       animationType="fade"
       statusBarTranslucent
       onRequestClose={() => {}}
     >
       <View style={styles.backdrop}>
-        <View style={[styles.card, { borderColor: `${theme.primary}55` }]}>
-          <View style={[styles.iconCircle, { backgroundColor: `${theme.primary}20`, borderColor: theme.primary }]}>
-            <Ionicons name="lock-closed" size={28} color={theme.primary} />
-          </View>
+        {isBlocked ? (
+          <View style={[styles.card, { borderColor: 'rgba(255, 69, 58, 0.45)' }]}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: 'rgba(255, 69, 58, 0.16)', borderColor: '#FF453A' },
+              ]}
+            >
+              <Ionicons name="ban" size={28} color="#FF453A" />
+            </View>
 
-          <Text style={styles.title}>Free Trial Ended</Text>
-          <Text style={styles.subtitle}>
-            Your free trial has expired. Subscribe to the Monthly Plan for just{' '}
-            <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>₹{monthlyPrice}/month</Text>{' '}
-            to continue streaming & downloading offline.
-          </Text>
-
-          <TouchableOpacity
-            style={[styles.subscribeBtn, { backgroundColor: theme.primary }]}
-            onPress={() => router.push('/settings/subscription' as any)}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="diamond-outline" size={18} color="#000000" />
-            <Text style={styles.subscribeBtnText}>
-              Subscribe Now — ₹{monthlyPrice}/mo
+            <Text style={styles.title}>Device Deactivated</Text>
+            <Text style={styles.subtitle}>
+              This device has been blocked by an administrator. You cannot access the app while
+              your device is deactivated.
             </Text>
-          </TouchableOpacity>
-        </View>
+          </View>
+        ) : (
+          <View style={[styles.card, { borderColor: `${theme.primary}55` }]}>
+            <View
+              style={[
+                styles.iconCircle,
+                { backgroundColor: `${theme.primary}20`, borderColor: theme.primary },
+              ]}
+            >
+              <Ionicons name="lock-closed" size={28} color={theme.primary} />
+            </View>
+
+            <Text style={styles.title}>Free Trial Ended</Text>
+            <Text style={styles.subtitle}>
+              Your free trial has expired. Subscribe to the Monthly Plan for just{' '}
+              <Text style={{ color: '#FFFFFF', fontWeight: '800' }}>?{monthlyPrice}/month</Text>{' '}
+              to continue streaming & downloading offline.
+            </Text>
+
+            <TouchableOpacity
+              style={[styles.subscribeBtn, { backgroundColor: theme.primary }]}
+              onPress={() => router.push('/settings/subscription' as any)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="diamond-outline" size={18} color="#000000" />
+              <Text style={styles.subscribeBtnText}>Subscribe Now ? ?{monthlyPrice}/mo</Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </Modal>
   );
@@ -82,7 +123,7 @@ export function SubscriptionPaywallModal() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.88)',
+    backgroundColor: '#0B0B10',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

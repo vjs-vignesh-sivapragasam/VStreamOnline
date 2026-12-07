@@ -137,6 +137,7 @@ export default function RootLayout() {
         <View style={{ flex: 1, backgroundColor: '#08080a' }}>
           <RootLayoutNav />
           <RegistrationWizardModal ready={splashFinished} />
+          <SubscriptionPaywallModal ready={splashFinished} />
           {!splashFinished && (
             <SplashErrorBoundary onFallback={handleSplashFinish}>
               <VplexCinematicSplash
@@ -406,7 +407,6 @@ function RootLayoutNav() {
               />
             </Stack>
             <PlayerSelectionModal />
-            <SubscriptionPaywallModal />
             <YouTubeWatchOverlay />
             <StremioKeepAliveKeeper />
           </YouTubePlayerProvider>

@@ -354,7 +354,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
   }, [step, theme.primary]);
 
   // Android first-time installation only
-  if (Platform.OS !== 'android' || !ready || !initialized || registered) {
+  if (Platform.OS !== 'android' || !ready || !initialized || registered || subscriptionService.isBlocked()) {
     return null;
   }
 

@@ -42,6 +42,7 @@ export interface LocalSubscriptionState {
   transactionRef?: string;
   subscribedAt?: number;
   expiresAt?: number;
+  isBlocked?: boolean;
 }
 
 export type PromoType = 'amount' | 'days';
@@ -222,6 +223,7 @@ class SubscriptionService {
           apikey: cfg.anonKey,
           Authorization: `Bearer ${cfg.anonKey}`,
           Accept: 'application/json',
+          'Cache-Control': 'no-cache',
         },
       });
       if (res.ok) {
@@ -258,6 +260,75 @@ class SubscriptionService {
     }
 
     return this.remoteConfig;
+  }
+
+
+  /**
+   * Lightweight periodic check against Supabase `deviceDetails` to sync
+   * admin block/unblock, subscription status, and trial extensions within ~30s.
+   */
+  public async syncDeviceStatus(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    await this.ensureInitialized();
+    const cfg = this.getSupabaseConfig();
+    if (!cfg || !this.state.deviceId) return;
+
+    try {
+      const endpoint = `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(
+        this.state.deviceId
+      )}&select=is_blocked,is_subscribed,trial_ends_at&limit=1`;
+      const res = await fetch(endpoint, {
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+          Accept: 'application/json',
+          'Cache-Control': 'no-cache',
+        },
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows[0]) return;
+
+      const row = rows[0];
+      const remoteBlocked = Boolean(row.is_blocked);
+      const remoteSubscribed = Boolean(row.is_subscribed);
+      const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+      const nextTrialEnds =
+        !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+          ? remoteTrialEnds
+          : this.state.trialEndsAt;
+
+      const nowMs = Date.now();
+      const shouldActivate = remoteSubscribed && !this.isSubscribedActive();
+      const shouldDeactivate = !remoteSubscribed && this.state.status === 'active';
+
+      if (
+        remoteBlocked !== Boolean(this.state.isBlocked) ||
+        nextTrialEnds !== this.state.trialEndsAt ||
+        shouldActivate ||
+        shouldDeactivate
+      ) {
+        this.saveState({
+          ...this.state,
+          isBlocked: remoteBlocked,
+          trialEndsAt: nextTrialEnds,
+          ...(shouldActivate
+            ? {
+                status: 'active' as SubscriptionStatus,
+                subscribedAt: this.state.subscribedAt || nowMs,
+                expiresAt: this.state.expiresAt || nowMs + MONTHLY_DURATION_MS,
+              }
+            : shouldDeactivate
+            ? {
+                status: (nowMs < nextTrialEnds ? 'trial' : 'expired') as SubscriptionStatus,
+                expiresAt: undefined,
+              }
+            : {}),
+        });
+      }
+    } catch (e) {
+      console.warn('[SubscriptionService] syncDeviceStatus failed:', e);
+    }
   }
 
   /**
@@ -337,7 +408,7 @@ class SubscriptionService {
     if (cfg && Platform.OS === 'android') {
       try {
         const checkRes = await fetch(
-          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count`,
+          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at`,
           {
             headers: {
               apikey: cfg.anonKey,
@@ -351,11 +422,61 @@ class SubscriptionService {
           return { ok: false, error: `Server returned ${checkRes.status}. Please try again.` };
         }
 
-        const existingRows = await checkRes.json();
+        let existingRows = await checkRes.json();
+        let targetDeviceId = deviceId;
+
+        // If not found by device_id (e.g. after app reinstall / cleared data), match by email to update existing record
+        if (!Array.isArray(existingRows) || existingRows.length === 0) {
+          const emailCheckRes = await fetch(
+            `${cfg.url}/rest/v1/deviceDetails?email=eq.${encodeURIComponent(cleanEmail)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at&limit=1`,
+            {
+              headers: {
+                apikey: cfg.anonKey,
+                Authorization: `Bearer ${cfg.anonKey}`,
+                Accept: 'application/json',
+              },
+            }
+          );
+          if (emailCheckRes.ok) {
+            const emailRows = await emailCheckRes.json();
+            if (Array.isArray(emailRows) && emailRows.length > 0) {
+              existingRows = emailRows;
+              targetDeviceId = emailRows[0].device_id;
+            }
+          }
+        }
 
         if (Array.isArray(existingRows) && existingRows.length > 0) {
+          const matchedRow = existingRows[0];
+          const remoteBlocked = Boolean(matchedRow.is_blocked);
+          const remoteSubscribed = Boolean(matchedRow.is_subscribed);
+          const remoteTrialEnds = matchedRow.trial_ends_at ? new Date(matchedRow.trial_ends_at).getTime() : 0;
+          const nextTrialEnds =
+            !isNaN(remoteTrialEnds) && remoteTrialEnds > 0 ? remoteTrialEnds : this.state.trialEndsAt;
+
+          if (
+            targetDeviceId !== this.state.deviceId ||
+            remoteBlocked !== Boolean(this.state.isBlocked) ||
+            nextTrialEnds !== this.state.trialEndsAt ||
+            (remoteSubscribed && !this.isSubscribedActive())
+          ) {
+            this.saveState({
+              ...this.state,
+              deviceId: targetDeviceId,
+              isBlocked: remoteBlocked,
+              trialEndsAt: nextTrialEnds,
+              ...(remoteSubscribed
+                ? {
+                    status: 'active' as SubscriptionStatus,
+                    subscribedAt: this.state.subscribedAt || nowMs,
+                    expiresAt: this.state.expiresAt || nowMs + MONTHLY_DURATION_MS,
+                  }
+                : {}),
+            });
+          }
+
           const patchRes = await fetch(
-            `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}`,
+            `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(targetDeviceId)}`,
             {
               method: 'PATCH',
               headers: {
@@ -459,7 +580,7 @@ class SubscriptionService {
 
     try {
       const checkRes = await fetch(
-        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count`,
+        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at`,
         {
           headers: {
             apikey: cfg.anonKey,
@@ -473,7 +594,35 @@ class SubscriptionService {
       const existingRows = await checkRes.json();
 
       if (Array.isArray(existingRows) && existingRows.length > 0) {
-        const nextCount = Number(existingRows[0].open_count || 1) + 1;
+        const row = existingRows[0];
+        const remoteBlocked = Boolean(row.is_blocked);
+        const remoteSubscribed = Boolean(row.is_subscribed);
+        const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+        const nextTrialEnds =
+          !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+            ? remoteTrialEnds
+            : this.state.trialEndsAt;
+        const shouldActivate = remoteSubscribed && !this.isSubscribedActive();
+
+        if (
+          remoteBlocked !== Boolean(this.state.isBlocked) ||
+          nextTrialEnds !== this.state.trialEndsAt ||
+          shouldActivate
+        ) {
+          this.saveState({
+            ...this.state,
+            isBlocked: remoteBlocked,
+            trialEndsAt: nextTrialEnds,
+            ...(shouldActivate
+              ? {
+                  status: 'active' as SubscriptionStatus,
+                  subscribedAt: this.state.subscribedAt || nowMs,
+                  expiresAt: this.state.expiresAt || nowMs + MONTHLY_DURATION_MS,
+                }
+              : {}),
+          });
+        }
+        const nextCount = Number(row.open_count || 1) + 1;
         await fetch(
           `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}`,
           {
@@ -602,7 +751,13 @@ class SubscriptionService {
     return Date.now() < this.state.trialEndsAt;
   }
 
+  public isBlocked(): boolean {
+    if (Platform.OS === 'ios') return false;
+    return Boolean(this.state.isBlocked);
+  }
+
   public hasAccess(): boolean {
+    if (this.state.isBlocked) return false;
     return this.isSubscribedActive() || this.isTrialActive();
   }
 
