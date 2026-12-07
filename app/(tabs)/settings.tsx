@@ -226,34 +226,34 @@ const SettingsScreen = () => {
           style={styles.deviceCardWrapper}
         >
           <LinearGradient
-            colors={['rgba(16, 185, 129, 0.15)', 'rgba(59, 130, 246, 0.09)', 'rgba(18, 20, 28, 0.96)']}
+            colors={[theme.iconBg, theme.ripple, 'rgba(18, 20, 28, 0.96)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={styles.deviceCardGradient}
+            style={[styles.deviceCardGradient, { borderColor: theme.cardBorder }]}
           >
             <View style={styles.deviceCardHeader}>
               <View style={styles.deviceCardTitleRow}>
                 <LinearGradient
-                  colors={['#10B981', '#3B82F6']}
+                  colors={[theme.iconBg, theme.ripple]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 1 }}
-                  style={styles.deviceCardIconBadge}
+                  style={[styles.deviceCardIconBadge, { borderWidth: 1, borderColor: theme.cardBorder }]}
                 >
-                  <Ionicons name="people" size={20} color="#FFFFFF" />
+                  <Ionicons name="people" size={20} color={theme.primary} />
                 </LinearGradient>
                 <View style={styles.deviceCardTextCol}>
                   <Text style={styles.deviceCardTitle}>Subscribers</Text>
                   <Text style={styles.deviceCardSubtitle} numberOfLines={1}>
-                    Devices, plans & promo passes
+                    Devices & subscription passes
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.deviceViewAllPill}>
-                <Text style={styles.deviceViewAllText}>
+              <View style={[styles.deviceViewAllPill, { backgroundColor: theme.iconBg, borderColor: theme.cardBorder }]}>
+                <Text style={[styles.deviceViewAllText, { color: theme.primary }]}>
                   {deviceSummary ? `${deviceSummary.total} ${deviceSummary.total === 1 ? 'Device' : 'Devices'}` : 'Open'}
                 </Text>
-                <Ionicons name="chevron-forward" size={14} color="rgba(255,255,255,0.8)" />
+                <Ionicons name="chevron-forward" size={14} color={theme.primary} />
               </View>
             </View>
 
@@ -284,6 +284,17 @@ const SettingsScreen = () => {
 
         {/* Primary Settings Card */}
         <View style={styles.settingsGroup}>
+          {Platform.OS === 'ios' && (
+            <SettingItem
+              title="App Configuration"
+              icon="options-outline"
+              iconColor={theme.primary}
+              valueText="Admin"
+              valueColor={theme.primary}
+              chevronColor={theme.primary}
+              onPress={() => onSettingsItemPress('/settings/appconfiguration')}
+            />
+          )}
           <SettingItem
             title="Theme Selection"
             icon="color-palette-outline"

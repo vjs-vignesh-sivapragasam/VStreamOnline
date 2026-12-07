@@ -59,6 +59,8 @@ for each row execute function public.set_row_updated_at();
 create table if not exists public."promoCodeDetails" (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,
+  promo_type text not null default 'amount' check (promo_type in ('amount', 'days')),
+  promo_value numeric(10, 2) not null default 0 check (promo_value >= 0),
   discount_percent integer not null default 0 check (discount_percent >= 0 and discount_percent <= 100),
   discount_amount_inr numeric(10, 2) not null default 0 check (discount_amount_inr >= 0),
   max_uses integer not null default 1,
@@ -72,20 +74,24 @@ create table if not exists public."promoCodeDetails" (
   updated_at timestamptz not null default now()
 );
 
-insert into public."promoCodeDetails" (code, discount_percent, discount_amount_inr, max_uses, active)
+alter table public."promoCodeDetails" add column if not exists promo_type text not null default 'amount';
+alter table public."promoCodeDetails" add column if not exists promo_value numeric(10, 2) not null default 0;
+
+insert into public."promoCodeDetails" (code, promo_type, promo_value, discount_percent, discount_amount_inr, max_uses, active)
 values
-  ('WELCOME5', 0, 5.00, 1, true),
-  ('MOVIE5', 0, 5.00, 1, true),
-  ('BINGE8', 0, 8.00, 1, true),
-  ('STREAM10', 0, 10.00, 1, true),
-  ('LAUNCH10', 0, 10.00, 1, true),
-  ('FESTIVE12', 0, 12.00, 1, true),
-  ('VIP15', 0, 15.00, 1, true),
-  ('CINE50', 50, 0, 1, true),
-  ('GOLD50', 50, 0, 1, true),
-  ('FIRST19', 100, 0, 1, true),
-  ('FREE100', 100, 0, 1, true),
-  ('TRYFREE', 100, 0, 1, true)
+  ('WELCOME5', 'amount', 0, 0, 5.00, 1, true),
+  ('MOVIE5', 'amount', 0, 0, 5.00, 1, true),
+  ('BINGE8', 'amount', 0, 0, 8.00, 1, true),
+  ('STREAM10', 'amount', 0, 0, 10.00, 1, true),
+  ('LAUNCH10', 'amount', 0, 0, 10.00, 1, true),
+  ('FESTIVE12', 'amount', 0, 0, 12.00, 1, true),
+  ('VIP15', 'amount', 0, 0, 15.00, 1, true),
+  ('CINE50', 'amount', 0, 50, 0, 1, true),
+  ('GOLD50', 'amount', 0, 50, 0, 1, true),
+  ('FIRST19', 'amount', 0, 100, 0, 1, true),
+  ('FREE100', 'amount', 0, 100, 0, 1, true),
+  ('TRYFREE', 'amount', 0, 100, 0, 1, true),
+  ('USE5DAYS', 'days', 5.00, 0, 0, 1, true)
 on conflict (code) do nothing;
 
 drop trigger if exists trg_promoCodeDetails_updated_at on public."promoCodeDetails";
@@ -108,9 +114,12 @@ create table if not exists public."deviceDetails" (
   username text,
   email text,
   is_subscribed boolean not null default false,
+  is_blocked boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public."deviceDetails" add column if not exists is_blocked boolean not null default false;
 
 create index if not exists idx_deviceDetails_last_opened on public."deviceDetails" (last_opened_at desc);
 
@@ -165,6 +174,13 @@ on public."appConfigurationDetails" for select
 to anon, authenticated
 using (true);
 
+drop policy if exists "Allow update appConfigurationDetails" on public."appConfigurationDetails";
+create policy "Allow update appConfigurationDetails"
+on public."appConfigurationDetails" for update
+to anon, authenticated
+using (true)
+with check (true);
+
 -- Policies for promoCodeDetails
 drop policy if exists "Allow read promoCodeDetails" on public."promoCodeDetails";
 create policy "Allow read promoCodeDetails"
@@ -172,12 +188,24 @@ on public."promoCodeDetails" for select
 to anon, authenticated
 using (true);
 
+drop policy if exists "Allow insert promoCodeDetails" on public."promoCodeDetails";
+create policy "Allow insert promoCodeDetails"
+on public."promoCodeDetails" for insert
+to anon, authenticated
+with check (true);
+
 drop policy if exists "Allow update promoCodeDetails" on public."promoCodeDetails";
 create policy "Allow update promoCodeDetails"
 on public."promoCodeDetails" for update
 to anon, authenticated
 using (true)
 with check (true);
+
+drop policy if exists "Allow delete promoCodeDetails" on public."promoCodeDetails";
+create policy "Allow delete promoCodeDetails"
+on public."promoCodeDetails" for delete
+to anon, authenticated
+using (true);
 
 -- Policies for deviceDetails
 drop policy if exists "Allow select deviceDetails" on public."deviceDetails";
@@ -199,6 +227,12 @@ to anon, authenticated
 using (true)
 with check (true);
 
+drop policy if exists "Allow delete deviceDetails" on public."deviceDetails";
+create policy "Allow delete deviceDetails"
+on public."deviceDetails" for delete
+to anon, authenticated
+using (true);
+
 -- Policies for subscriptionDetails
 drop policy if exists "Allow select subscriptionDetails" on public."subscriptionDetails";
 create policy "Allow select subscriptionDetails"
@@ -218,3 +252,9 @@ on public."subscriptionDetails" for update
 to anon, authenticated
 using (true)
 with check (true);
+
+drop policy if exists "Allow delete subscriptionDetails" on public."subscriptionDetails";
+create policy "Allow delete subscriptionDetails"
+on public."subscriptionDetails" for delete
+to anon, authenticated
+using (true);

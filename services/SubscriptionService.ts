@@ -30,6 +30,7 @@ export interface LocalSubscriptionState {
   trialStartedAt: number;
   trialEndsAt: number;
   status: SubscriptionStatus;
+  isBlocked?: boolean;
   username?: string;
   email?: string;
   supabaseRowId?: string;
@@ -45,6 +46,8 @@ export interface LocalSubscriptionState {
 export interface PromoCodeValidation {
   valid: boolean;
   code: string;
+  promoType?: 'amount' | 'days';
+  grantDays?: number;
   discountAmountInr: number;
   finalAmountInr: number;
   message: string;
@@ -298,7 +301,7 @@ class SubscriptionService {
 
     try {
       const checkRes = await fetch(
-        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count`,
+        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=*`,
         {
           headers: {
             apikey: cfg.anonKey,
@@ -312,7 +315,35 @@ class SubscriptionService {
       const existingRows = await checkRes.json();
 
       if (Array.isArray(existingRows) && existingRows.length > 0) {
-        const nextCount = Number(existingRows[0].open_count || 1) + 1;
+        const row = existingRows[0];
+        const remoteBlocked = Boolean(row.is_blocked);
+        const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+        const nextTrialEnds =
+          !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+            ? remoteTrialEnds
+            : this.state.trialEndsAt;
+        const remoteSubscribed = Boolean(row.is_subscribed);
+        const shouldActivate = remoteSubscribed && !this.isSubscribedActive();
+
+        if (
+          remoteBlocked !== Boolean(this.state.isBlocked) ||
+          nextTrialEnds !== this.state.trialEndsAt ||
+          shouldActivate
+        ) {
+          this.saveState({
+            ...this.state,
+            isBlocked: remoteBlocked,
+            trialEndsAt: nextTrialEnds,
+            ...(shouldActivate
+              ? {
+                  status: 'active' as SubscriptionStatus,
+                  subscribedAt: this.state.subscribedAt || nowMs,
+                  expiresAt: this.state.expiresAt || nowMs + MONTHLY_DURATION_MS,
+                }
+              : {}),
+          });
+        }
+        const nextCount = Number(row.open_count || 1) + 1;
         await fetch(
           `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}`,
           {
@@ -469,6 +500,7 @@ class SubscriptionService {
 
   public hasAccess(): boolean {
     if (Platform.OS === 'ios') return true;
+    if (this.state.isBlocked) return false;
     return this.isSubscribedActive() || this.isTrialActive();
   }
 
@@ -600,7 +632,20 @@ class SubscriptionService {
               message: 'This promo code has expired.',
             };
           }
-          return compute(Number(row.discount_percent || 0), Number(row.discount_amount_inr || 0));
+          if (row.promo_type === 'days' && Number(row.promo_value || 0) > 0) {
+            const days = Math.max(1, Math.round(Number(row.promo_value)));
+            return {
+              valid: true,
+              code,
+              promoType: 'days',
+              grantDays: days,
+              discountAmountInr: basePrice,
+              finalAmountInr: 0,
+              message: `Promo ${code} applied! ${days} day${days === 1 ? '' : 's'} free access.`,
+            };
+          }
+          const flatDiscount = Number(row.discount_amount_inr || 0) > 0 ? Number(row.discount_amount_inr) : Number(row.promo_value || 0);
+          return compute(Number(row.discount_percent || 0), flatDiscount);
         }
       } catch (e) {
         console.warn('[SubscriptionService] Supabase promo lookup failed, checking fallback:', e);
@@ -662,11 +707,13 @@ class SubscriptionService {
     promoCode?: string;
     discountAmountInr: number;
     finalAmountInr: number;
+    grantDays?: number;
   }): Promise<{ rowId?: string; syncedToSupabase: boolean }> {
     const now = Date.now();
     const isFree = params.finalAmountInr <= 0;
     const status: SubscriptionStatus = isFree ? 'active' : 'pending';
-    const expiresAt = isFree ? now + MONTHLY_DURATION_MS : undefined;
+    const durationMs = params.grantDays && params.grantDays > 0 ? params.grantDays * 24 * 60 * 60 * 1000 : MONTHLY_DURATION_MS;
+    const expiresAt = isFree ? now + durationMs : undefined;
     const basePrice = this.remoteConfig.monthlyPriceInr;
 
     let rowId = this.state.supabaseRowId;
@@ -679,7 +726,7 @@ class SubscriptionService {
           username: params.username.trim(),
           email: params.email.trim().toLowerCase(),
           device_id: this.state.deviceId,
-          plan_name: 'Monthly Plan',
+          plan_name: params.grantDays && params.grantDays > 0 ? `Promo Pass (${params.grantDays} Days)` : 'Monthly Plan',
           base_amount_inr: basePrice,
           discount_amount_inr: params.discountAmountInr,
           final_amount_inr: params.finalAmountInr,
@@ -747,9 +794,11 @@ class SubscriptionService {
     promoCode?: string;
     discountAmountInr: number;
     finalAmountInr: number;
+    grantDays?: number;
   }): Promise<{ syncedToSupabase: boolean }> {
     const now = Date.now();
-    const expiresAt = now + MONTHLY_DURATION_MS;
+    const durationMs = params.grantDays && params.grantDays > 0 ? params.grantDays * 24 * 60 * 60 * 1000 : MONTHLY_DURATION_MS;
+    const expiresAt = now + durationMs;
     const basePrice = this.remoteConfig.monthlyPriceInr;
     let syncedToSupabase = false;
     let rowId = this.state.supabaseRowId;
@@ -790,7 +839,7 @@ class SubscriptionService {
               username: params.username.trim(),
               email: params.email.trim().toLowerCase(),
               device_id: this.state.deviceId,
-              plan_name: 'Monthly Plan',
+              plan_name: params.grantDays && params.grantDays > 0 ? `Promo Pass (${params.grantDays} Days)` : 'Monthly Plan',
               base_amount_inr: basePrice,
               discount_amount_inr: params.discountAmountInr,
               final_amount_inr: params.finalAmountInr,
