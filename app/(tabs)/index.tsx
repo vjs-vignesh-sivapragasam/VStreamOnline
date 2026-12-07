@@ -10,6 +10,7 @@ import {
   Platform,
   Modal,
   Pressable,
+  Image,
 } from 'react-native';
 import { StatusBar, Text } from '@/components/Themed';
 import PosterList from '@/components/PosterList';
@@ -19,7 +20,10 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { isHapticsSupported } from '@/utils/platform';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/ThemeContext';
+import { subscriptionService } from '@/services/SubscriptionService';
 import {
   useTamilMVCatalog,
   useTamilMVRecentlyAdded,
@@ -57,7 +61,23 @@ const LANGUAGE_FILTERS: FilterItem[] = [
 
 export default function HomeScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const [language, setLanguage] = useState<Language>('tamil');
+  const [userProfile, setUserProfile] = useState<{ username?: string; email?: string }>(() => {
+    const st = subscriptionService.getState();
+    return { username: st.username, email: st.email };
+  });
+
+  useEffect(() => {
+    subscriptionService.ensureInitialized().then(() => {
+      const st = subscriptionService.getState();
+      setUserProfile({ username: st.username, email: st.email });
+    });
+    return subscriptionService.subscribe(() => {
+      const st = subscriptionService.getState();
+      setUserProfile({ username: st.username, email: st.email });
+    });
+  }, []);
   const [activeCategory, setActiveCategory] = useState<{
     category: Category;
     title: string;
@@ -360,6 +380,39 @@ export default function HomeScreen() {
   const listHeader = useMemo(
     () => (
       <View>
+        <View
+          pointerEvents="none"
+          style={[styles.topUserHeader, { paddingTop: Math.max(insets.top, 12) + 4 }]}
+        >
+          <LinearGradient
+            pointerEvents="none"
+            colors={['rgba(0, 0, 0, 0.92)', 'rgba(0, 0, 0, 0.65)', 'rgba(0, 0, 0, 0.25)', 'transparent']}
+            locations={[0, 0.45, 0.78, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.topHeaderLeftCol}>
+            <Image
+              source={require('@/assets/images/vplex_logo_light_text.png')}
+              style={styles.topLeftLogo}
+              resizeMode="contain"
+            />
+            {Boolean(userProfile.username) && (
+              <View style={styles.topGreetingRow}>
+                <View style={[styles.topGreetingDot, { backgroundColor: theme.primary }]} />
+                <Text style={styles.topUserGreeting} numberOfLines={1}>
+                  Hello, <Text style={styles.topUserNameBold}>{userProfile.username}</Text>
+                </Text>
+              </View>
+            )}
+          </View>
+          {Boolean(userProfile.username) && (
+            <Image
+              source={require('@/assets/images/user_avatar.jpg')}
+              style={[styles.topUserAvatarImg, { borderColor: theme.primary }]}
+              resizeMode="cover"
+            />
+          )}
+        </View>
         <PosterCarousel
           filter={language}
           onItemPress={handleCarouselItemPress}
@@ -404,6 +457,9 @@ export default function HomeScreen() {
       recentLoading,
       addonSections.length,
       handleSeeAll,
+      userProfile.username,
+      insets.top,
+      theme.primary,
     ]
   );
 
@@ -481,6 +537,61 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  topUserHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingBottom: 28,
+    backgroundColor: 'transparent',
+  },
+  topHeaderLeftCol: {
+    flex: 1,
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  topLeftLogo: {
+    width: 84,
+    height: 28,
+  },
+  topGreetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 2,
+  },
+  topGreetingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  topUserGreeting: {
+    fontSize: 13.5,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.78)',
+    lineHeight: 18,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  topUserNameBold: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.1,
+  },
+  topUserAvatarImg: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2,
+  },
   filtersContainer: { paddingVertical: 6, paddingHorizontal: 5 },
   filterRow: { paddingHorizontal: 10, gap: 15 },
   filterButton: {

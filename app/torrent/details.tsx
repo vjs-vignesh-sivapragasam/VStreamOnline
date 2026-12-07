@@ -11,11 +11,13 @@ import {
   FlatList,
   Image,
   Linking,
+  ToastAndroid,
 } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { StatusBar, Text, View } from '../../components/Themed';
 import BottomSpacing from '@/components/BottomSpacing';
 import * as Haptics from 'expo-haptics';
+import * as Clipboard from 'expo-clipboard';
 import { isHapticsSupported, showAlert } from '@/utils/platform';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -391,6 +393,7 @@ const TorrentDetails = () => {
   // ── File picker & Download state ──
   const [loadingItem, setLoadingItem] = useState<string | null>(null);
   const [downloadingGuid, setDownloadingGuid] = useState<string | null>(null);
+  const [copiedGuid, setCopiedGuid] = useState<string | null>(null);
   const [activeDownloadsMap, setActiveDownloadsMap] = useState<Record<string, DownloadItem>>({});
   const [pickerFiles, setPickerFiles] = useState<TorrentFile[]>([]);
   const [pendingItem, setPendingItem] = useState<TorrentItem | null>(null);
@@ -1034,6 +1037,57 @@ const TorrentDetails = () => {
   };
 
   // ── Download handlers ──
+  const getMagnetUri = useCallback((item: TorrentItem): string => {
+    if (item.magnetUrl && item.magnetUrl.startsWith('magnet:')) return item.magnetUrl;
+    if (item.infoHash) {
+      return `magnet:?xt=urn:btih:${item.infoHash}&dn=${encodeURIComponent(cleanTitle(item.title))}`;
+    }
+    return item.magnetUrl || (item as any).url || '';
+  }, []);
+
+  const handleCopyMagnet = useCallback(async (item: TorrentItem) => {
+    const uri = getMagnetUri(item);
+    if (!uri) {
+      showAlert('Unavailable', 'No magnet link available for this item.');
+      return;
+    }
+    await Clipboard.setStringAsync(uri);
+    if (await isHapticsSupported()) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    const key = item.guid || item.infoHash;
+    setCopiedGuid(key);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show('Magnet URL copied', ToastAndroid.SHORT);
+    }
+    setTimeout(() => {
+      setCopiedGuid((prev) => (prev === key ? null : prev));
+    }, 2000);
+  }, [getMagnetUri]);
+
+  const handleOpenTorrentApp = useCallback(async (item: TorrentItem, silentFallback = false) => {
+    const uri = getMagnetUri(item);
+    if (!uri) {
+      showAlert('Unavailable', 'No magnet link available for this item.');
+      return;
+    }
+    if (await isHapticsSupported()) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    try {
+      if (Platform.OS === 'android' && silentFallback) {
+        ToastAndroid.show('Opening in Torrent app...', ToastAndroid.SHORT);
+      }
+      await Linking.openURL(uri);
+    } catch {
+      await Clipboard.setStringAsync(uri);
+      showAlert(
+        'No Torrent App Found',
+        'Could not open an external Torrent app. The magnet URL has been copied to your clipboard instead.'
+      );
+    }
+  }, [getMagnetUri]);
+
   const executeDownload = async (item: TorrentItem, fileIdx: number, fileName?: string, fileLength?: number) => {
     try {
       if (await isHapticsSupported()) {
@@ -1061,6 +1115,11 @@ const TorrentDetails = () => {
       });
       return;
     } catch (err: any) {
+      const magnetUri = getMagnetUri(item);
+      if (magnetUri && magnetUri.startsWith('magnet:')) {
+        await handleOpenTorrentApp(item, true);
+        return;
+      }
       showAlert('Download Failed', err?.message || 'Could not start download');
     }
   };
@@ -1919,18 +1978,34 @@ const TorrentDetails = () => {
                 const isItemPaused = downloadInfo?.status === 'paused';
                 const isWatchMode = qualityModalMode === 'watch';
 
-                return (
-                  <TouchableOpacity
-                    key={item.guid || item.infoHash}
-                    style={[
-                      styles.qualityOptionCard,
-                      isLast && styles.qualityOptionCardLast,
-                      isItemCompleted && styles.qualityOptionCardCompleted,
-                    ]}
-                    onPress={() => {
-                      if (isWatchMode) {
-                        setQualityModalVisible(false);
-                        if (isItemCompleted && downloadInfo?.fileUri) {
+                const itemKey = item.guid || item.infoHash;
+                const isCopied = copiedGuid === itemKey;
+                const hasMagnet = Boolean(getMagnetUri(item));
+
+                const onCardPrimaryPress = () => {
+                  if (isWatchMode) {
+                    setQualityModalVisible(false);
+                    if (isItemCompleted && downloadInfo?.fileUri) {
+                      router.push({
+                        pathname: '/stream/player' as any,
+                        params: {
+                          videoUrl: downloadInfo.fileUri,
+                          title: clean,
+                          poster: poster ?? tmdbData?.posterUrl ?? '',
+                        },
+                      });
+                    } else {
+                      handleStream(item);
+                    }
+                  } else {
+                    if (isItemCompleted) {
+                      setQualityModalVisible(false);
+                      externalPlayerService.promptPlayerSelection({
+                        fileUri: downloadInfo.fileUri,
+                        title: clean,
+                        poster: poster ?? tmdbData?.posterUrl ?? '',
+                        fileLength: downloadInfo.totalBytes,
+                        onPlayInternal: () => {
                           router.push({
                             pathname: '/stream/player' as any,
                             params: {
@@ -1939,155 +2014,195 @@ const TorrentDetails = () => {
                               poster: poster ?? tmdbData?.posterUrl ?? '',
                             },
                           });
-                        } else {
-                          handleStream(item);
-                        }
-                      } else {
-                        // Download Mode
-                        if (isItemCompleted) {
-                          setQualityModalVisible(false);
-                          externalPlayerService.promptPlayerSelection({
-                            fileUri: downloadInfo.fileUri,
-                            title: clean,
-                            poster: poster ?? tmdbData?.posterUrl ?? '',
-                            fileLength: downloadInfo.totalBytes,
-                            onPlayInternal: () => {
-                              router.push({
-                                pathname: '/stream/player' as any,
-                                params: {
-                                  videoUrl: downloadInfo.fileUri,
-                                  title: clean,
-                                  poster: poster ?? tmdbData?.posterUrl ?? '',
-                                },
-                              });
-                            },
-                          });
-                        } else if (isItemDownloading) {
-                          downloadService.pauseDownload(downloadInfo.id);
-                        } else if (isItemPaused) {
-                          downloadService.resumeDownload(downloadInfo.id);
-                        } else {
-                          setQualityModalVisible(false);
-                          handleDownload(item);
-                        }
-                      }
-                    }}
-                    activeOpacity={0.7}
+                        },
+                      });
+                    } else if (isItemDownloading) {
+                      downloadService.pauseDownload(downloadInfo.id);
+                    } else if (isItemPaused) {
+                      downloadService.resumeDownload(downloadInfo.id);
+                    } else {
+                      setQualityModalVisible(false);
+                      handleDownload(item);
+                    }
+                  }
+                };
+
+                return (
+                  <TouchableOpacity
+                    key={itemKey}
+                    style={[
+                      styles.qualityOptionCard,
+                      !isWatchMode && styles.qualityOptionCardDownload,
+                      isLast && styles.qualityOptionCardLast,
+                      isItemCompleted && styles.qualityOptionCardCompleted,
+                    ]}
+                    onPress={onCardPrimaryPress}
+                    activeOpacity={0.75}
                   >
-                    <View
-                      style={[
-                        styles.qualityPillBadge,
-                        meta.is4K && styles.qualityPillBadge4K,
-                        meta.is1080p && styles.qualityPillBadge1080p,
-                        meta.is720p && styles.qualityPillBadge720p,
-                      ]}
-                    >
-                      <Text
+                    <View style={styles.qualityCardTopRow}>
+                      <View
                         style={[
-                          styles.qualityPillText,
-                          meta.is4K && styles.qualityPillText4K,
-                          meta.is1080p && styles.qualityPillText1080p,
-                          meta.is720p && styles.qualityPillText720p,
+                          styles.qualityPillBadge,
+                          meta.is4K && styles.qualityPillBadge4K,
+                          meta.is1080p && styles.qualityPillBadge1080p,
+                          meta.is720p && styles.qualityPillBadge720p,
                         ]}
                       >
-                        {meta.resolution || qualityTag || 'HD'}
-                      </Text>
-                    </View>
-
-                    <View style={styles.qualityOptionBody}>
-                      <Text style={styles.qualityOptionTitle} numberOfLines={2}>
-                        {clean}
-                      </Text>
-
-                      <View style={styles.qualityOptionMetaRow}>
-                        {meta.fileSize ? (
-                          <View style={styles.qualityMetaBadge}>
-                            <Ionicons name="folder-outline" size={10} color="#8E8E93" />
-                            <Text style={styles.qualityMetaBadgeText}>{meta.fileSize}</Text>
-                          </View>
-                        ) : null}
-
-                        {meta.audio ? (
-                          <View style={styles.qualityMetaBadge}>
-                            <Ionicons name="volume-medium-outline" size={10} color="#8E8E93" />
-                            <Text style={styles.qualityMetaBadgeText}>{meta.audio}</Text>
-                          </View>
-                        ) : null}
-
-                        {meta.codec ? (
-                          <View style={styles.qualityMetaBadge}>
-                            <Text style={styles.qualityMetaBadgeText}>{meta.codec}</Text>
-                          </View>
-                        ) : null}
-
-                        {meta.languages && meta.languages.length > 0 && (
-                          <View style={[styles.qualityMetaBadge, { backgroundColor: theme.primary + '18', borderColor: theme.primary + '40' }]}>
-                            <Ionicons name="volume-medium" size={10} color={theme.primary} />
-                            <Text style={[styles.qualityMetaBadgeText, { color: theme.primary, fontWeight: '700' }]}>
-                              {meta.languages.join(' + ')}
-                            </Text>
-                          </View>
-                        )}
-
-                        {isItemCompleted && (
-                          <View style={styles.qualityDownloadedBadge}>
-                            <Ionicons name="checkmark-circle" size={10} color="#00e676" />
-                            <Text style={styles.qualityDownloadedText}>Downloaded</Text>
-                          </View>
-                        )}
-
-                        {isItemDownloading && (
-                          <View style={styles.qualityDownloadingBadge}>
-                            <Ionicons name="arrow-down" size={10} color="#00e676" />
-                            <Text style={styles.qualityDownloadingText}>
-                              {downloadInfo.progress}% • {downloadInfo.speedFormatted || '0 Mbps'}
-                            </Text>
-                          </View>
-                        )}
+                        <Text
+                          style={[
+                            styles.qualityPillText,
+                            meta.is4K && styles.qualityPillText4K,
+                            meta.is1080p && styles.qualityPillText1080p,
+                            meta.is720p && styles.qualityPillText720p,
+                          ]}
+                        >
+                          {meta.resolution || qualityTag || 'HD'}
+                        </Text>
                       </View>
-                    </View>
 
-                    <View style={styles.qualityPlayActionWrap}>
-                      {isWatchMode ? (
-                        isLoadingStream ? (
-                          <ActivityIndicator size="small" color={theme.primary} />
-                        ) : isItemCompleted ? (
-                          <View style={[styles.qualityPlayBtn, styles.qualityPlayBtnOffline]}>
-                            <Ionicons name="play" size={12} color="#00e676" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#00e676' }]}>Play</Text>
-                          </View>
-                        ) : (
-                          <View style={[styles.qualityPlayBtn, { backgroundColor: theme.primary }]}>
-                            <Ionicons name="play" size={12} color="#000000" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#000000' }]}>Play</Text>
-                          </View>
-                        )
-                      ) : (
-                        isStartingDownload ? (
-                          <ActivityIndicator size="small" color={theme.primary} />
-                        ) : isItemCompleted ? (
-                          <View style={[styles.qualityPlayBtn, styles.qualityDownloadBtnCompleted]}>
-                            <Ionicons name="checkmark-circle" size={13} color="#00e676" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#00e676' }]}>Done</Text>
-                          </View>
-                        ) : isItemDownloading ? (
-                          <View style={[styles.qualityPlayBtn, styles.qualityDownloadBtnActive]}>
-                            <Ionicons name="pause" size={12} color="#ff9800" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#ff9800' }]}>Pause</Text>
-                          </View>
-                        ) : isItemPaused ? (
-                          <View style={[styles.qualityPlayBtn, styles.qualityDownloadBtnPaused]}>
-                            <Ionicons name="play" size={12} color="#7b82ff" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#7b82ff' }]}>Resume</Text>
-                          </View>
-                        ) : (
-                          <View style={[styles.qualityPlayBtn, { backgroundColor: theme.primary }]}>
-                            <Ionicons name="download-outline" size={13} color="#000000" />
-                            <Text style={[styles.qualityPlayBtnText, { color: '#000000' }]}>Download</Text>
-                          </View>
-                        )
+                      <View style={styles.qualityOptionBody}>
+                        <Text style={styles.qualityOptionTitle} numberOfLines={2}>
+                          {clean}
+                        </Text>
+
+                        <View style={styles.qualityOptionMetaRow}>
+                          {meta.fileSize ? (
+                            <View style={styles.qualityMetaBadge}>
+                              <Ionicons name="folder-outline" size={10} color="#8E8E93" />
+                              <Text style={styles.qualityMetaBadgeText}>{meta.fileSize}</Text>
+                            </View>
+                          ) : null}
+
+                          {meta.audio ? (
+                            <View style={styles.qualityMetaBadge}>
+                              <Ionicons name="volume-medium-outline" size={10} color="#8E8E93" />
+                              <Text style={styles.qualityMetaBadgeText}>{meta.audio}</Text>
+                            </View>
+                          ) : null}
+
+                          {meta.codec ? (
+                            <View style={styles.qualityMetaBadge}>
+                              <Text style={styles.qualityMetaBadgeText}>{meta.codec}</Text>
+                            </View>
+                          ) : null}
+
+                          {meta.languages && meta.languages.length > 0 && (
+                            <View style={[styles.qualityMetaBadge, { backgroundColor: theme.primary + '18', borderColor: theme.primary + '40' }]}>
+                              <Ionicons name="volume-medium" size={10} color={theme.primary} />
+                              <Text style={[styles.qualityMetaBadgeText, { color: theme.primary, fontWeight: '700' }]}>
+                                {meta.languages.join(' + ')}
+                              </Text>
+                            </View>
+                          )}
+
+                          {isItemCompleted && (
+                            <View style={styles.qualityDownloadedBadge}>
+                              <Ionicons name="checkmark-circle" size={10} color="#00e676" />
+                              <Text style={styles.qualityDownloadedText}>Downloaded</Text>
+                            </View>
+                          )}
+
+                          {isItemDownloading && (
+                            <View style={styles.qualityDownloadingBadge}>
+                              <Ionicons name="arrow-down" size={10} color="#00e676" />
+                              <Text style={styles.qualityDownloadingText}>
+                                {downloadInfo.progress}% • {downloadInfo.speedFormatted || '0 Mbps'}
+                              </Text>
+                            </View>
+                          )}
+                        </View>
+                      </View>
+
+                      {isWatchMode && (
+                        <View style={styles.qualityPlayActionWrap}>
+                          {isLoadingStream ? (
+                            <ActivityIndicator size="small" color={theme.primary} />
+                          ) : isItemCompleted ? (
+                            <View style={[styles.qualityPlayBtn, styles.qualityPlayBtnOffline]}>
+                              <Ionicons name="play" size={12} color="#00e676" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#00e676' }]}>Play</Text>
+                            </View>
+                          ) : (
+                            <View style={[styles.qualityPlayBtn, { backgroundColor: theme.primary }]}>
+                              <Ionicons name="play" size={12} color="#000000" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#000000' }]}>Play</Text>
+                            </View>
+                          )}
+                        </View>
                       )}
                     </View>
+
+                    {!isWatchMode && (
+                      <View style={styles.qualityDownloadActionsRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.qualityDownloadPrimaryBtn,
+                            isItemCompleted
+                              ? styles.qualityDownloadBtnCompleted
+                              : isItemDownloading
+                              ? styles.qualityDownloadBtnActive
+                              : isItemPaused
+                              ? styles.qualityDownloadBtnPaused
+                              : { backgroundColor: theme.primary },
+                          ]}
+                          onPress={onCardPrimaryPress}
+                          activeOpacity={0.8}
+                        >
+                          {isStartingDownload ? (
+                            <ActivityIndicator size="small" color="#000000" />
+                          ) : isItemCompleted ? (
+                            <>
+                              <Ionicons name="checkmark-circle" size={14} color="#00e676" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#00e676' }]}>Downloaded</Text>
+                            </>
+                          ) : isItemDownloading ? (
+                            <>
+                              <Ionicons name="pause" size={13} color="#ff9800" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#ff9800' }]}>Pause</Text>
+                            </>
+                          ) : isItemPaused ? (
+                            <>
+                              <Ionicons name="play" size={13} color="#7b82ff" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#7b82ff' }]}>Resume</Text>
+                            </>
+                          ) : (
+                            <>
+                              <Ionicons name="download-outline" size={14} color="#000000" />
+                              <Text style={[styles.qualityPlayBtnText, { color: '#000000' }]}>Download</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+
+                        {hasMagnet && (
+                          <>
+                            <TouchableOpacity
+                              style={styles.qualityIconActionBtn}
+                              onPress={() => handleOpenTorrentApp(item)}
+                              activeOpacity={0.75}
+                              accessibilityLabel="Open in Torrent app"
+                            >
+                              <Ionicons name="magnet-outline" size={16} color={theme.primary} />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={[
+                                styles.qualityIconActionBtn,
+                                isCopied && styles.qualityIconActionBtnCopied,
+                              ]}
+                              onPress={() => handleCopyMagnet(item)}
+                              activeOpacity={0.75}
+                              accessibilityLabel="Copy Magnet URL"
+                            >
+                              <Ionicons
+                                name={isCopied ? 'checkmark' : 'copy-outline'}
+                                size={15}
+                                color={isCopied ? '#00e676' : '#E5E7EB'}
+                              />
+                            </TouchableOpacity>
+                          </>
+                        )}
+                      </View>
+                    )}
                   </TouchableOpacity>
                 );
               }}
@@ -2848,6 +2963,48 @@ const styles = StyleSheet.create({
   },
   qualityOptionCardLast: {
     marginBottom: 4,
+  },
+  qualityOptionCardDownload: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 10,
+  },
+  qualityCardTopRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  qualityDownloadActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.06)',
+  },
+  qualityDownloadPrimaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    borderRadius: 12,
+  },
+  qualityIconActionBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qualityIconActionBtnCopied: {
+    backgroundColor: 'rgba(0, 230, 118, 0.14)',
+    borderColor: 'rgba(0, 230, 118, 0.45)',
   },
   qualityOptionCardCompleted: {
     borderColor: 'rgba(0, 230, 118, 0.35)',
