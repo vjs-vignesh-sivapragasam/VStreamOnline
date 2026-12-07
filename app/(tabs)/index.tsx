@@ -378,29 +378,39 @@ export default function HomeScreen() {
   const listHeader = useMemo(
     () => (
       <View>
-        {Boolean(userProfile.username) && (
-          <View
+        <View
+          pointerEvents="none"
+          style={[styles.topUserHeader, { paddingTop: Math.max(insets.top, 12) + 4 }]}
+        >
+          <LinearGradient
             pointerEvents="none"
-            style={[styles.topUserHeader, { paddingTop: Math.max(insets.top, 12) + 4 }]}
-          >
-            <LinearGradient
-              pointerEvents="none"
-              colors={['rgba(8, 8, 10, 0.72)', 'rgba(8, 8, 10, 0.25)', 'transparent']}
-              style={StyleSheet.absoluteFill}
+            colors={['rgba(0, 0, 0, 0.92)', 'rgba(0, 0, 0, 0.65)', 'rgba(0, 0, 0, 0.25)', 'transparent']}
+            locations={[0, 0.45, 0.78, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.topHeaderLeftCol}>
+            <Image
+              source={require('@/assets/images/vplex_logo_light_text.png')}
+              style={styles.topLeftLogo}
+              resizeMode="contain"
             />
+            {Boolean(userProfile.username) && (
+              <View style={styles.topGreetingRow}>
+                <View style={[styles.topGreetingDot, { backgroundColor: theme.primary }]} />
+                <Text style={styles.topUserGreeting} numberOfLines={1}>
+                  Hello, <Text style={styles.topUserNameBold}>{userProfile.username}</Text>
+                </Text>
+              </View>
+            )}
+          </View>
+          {Boolean(userProfile.username) && (
             <Image
               source={require('@/assets/images/user_avatar.jpg')}
-              style={styles.topUserAvatarImg}
+              style={[styles.topUserAvatarImg, { borderColor: theme.primary }]}
               resizeMode="cover"
             />
-            <View style={styles.topUserHeaderLeft}>
-              <Text style={styles.topUserGreeting}>Hello</Text>
-              <Text style={styles.topUserNameBold} numberOfLines={1}>
-                {userProfile.username}
-              </Text>
-            </View>
-          </View>
-        )}
+          )}
+        </View>
 
         <PosterCarousel
           filter={language}
@@ -448,6 +458,7 @@ export default function HomeScreen() {
       handleSeeAll,
       userProfile.username,
       insets.top,
+      theme.primary,
     ]
   );
 
@@ -533,41 +544,52 @@ const styles = StyleSheet.create({
     zIndex: 20,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-start',
+    justifyContent: 'space-between',
     gap: 12,
     paddingHorizontal: 18,
-    paddingBottom: 16,
+    paddingBottom: 28,
     backgroundColor: 'transparent',
   },
-  topUserAvatarImg: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-  },
-  topUserHeaderLeft: {
+  topHeaderLeftCol: {
     flex: 1,
-    justifyContent: 'center',
+    alignItems: 'flex-start',
+    gap: 4,
+  },
+  topLeftLogo: {
+    width: 84,
+    height: 28,
+  },
+  topGreetingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingLeft: 2,
+  },
+  topGreetingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   topUserGreeting: {
-    fontSize: 13,
+    fontSize: 13.5,
     fontWeight: '500',
-    color: 'rgba(255, 255, 255, 0.72)',
-    lineHeight: 16,
-    textShadowColor: 'rgba(0, 0, 0, 0.7)',
+    color: 'rgba(255, 255, 255, 0.78)',
+    lineHeight: 18,
+    textShadowColor: 'rgba(0, 0, 0, 0.85)',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
   topUserNameBold: {
-    fontSize: 20,
+    fontSize: 14.5,
     fontWeight: '800',
     color: '#FFFFFF',
-    lineHeight: 24,
-    letterSpacing: -0.2,
-    textShadowColor: 'rgba(0, 0, 0, 0.8)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 5,
+    letterSpacing: 0.1,
+  },
+  topUserAvatarImg: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 2,
   },
   filtersContainer: { paddingVertical: 6, paddingHorizontal: 5 },
   filterRow: { paddingHorizontal: 10, gap: 15 },

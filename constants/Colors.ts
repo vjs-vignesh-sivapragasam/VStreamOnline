@@ -156,7 +156,7 @@ export const THEMES: Record<ThemeId, AppTheme> = {
   },
 };
 
-export const DEFAULT_THEME_ID: ThemeId = 'streamplay';
+export const DEFAULT_THEME_ID: ThemeId = 'yellow';
 
 export function getTheme(id?: string | null): AppTheme {
   if (id && id in THEMES) {
@@ -169,15 +169,15 @@ export default {
   light: {
     text: '#000',
     background: '#fff',
-    tint: THEMES.streamplay.primary,
+    tint: THEMES.yellow.primary,
     tabIconDefault: '#ccc',
-    tabIconSelected: THEMES.streamplay.primary,
+    tabIconSelected: THEMES.yellow.primary,
   },
   dark: {
     text: '#fff',
     background: '#000',
-    tint: THEMES.streamplay.primary,
+    tint: THEMES.yellow.primary,
     tabIconDefault: '#ccc',
-    tabIconSelected: THEMES.streamplay.primary,
+    tabIconSelected: THEMES.yellow.primary,
   },
 };

@@ -39,6 +39,7 @@ import {
 const TamilMvSettingsScreen: React.FC = () => {
   const router = useRouter();
   const { theme } = useTheme();
+  const isAndroidMobile = Platform.OS === 'android' && !Platform.isTV;
   const [activeTab, setActiveTab] = useState<'domain' | 'server'>('domain');
   const [activeUrl, setActiveUrl] = useState<string>(DEFAULT_TAMILMV_BASE_URL);
   const [urlInput, setUrlInput] = useState<string>(DEFAULT_TAMILMV_BASE_URL);
@@ -319,7 +320,8 @@ const TamilMvSettingsScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Animated Segmented Switcher */}
+        {/* Animated Segmented Switcher (hidden on Android mobile) */}
+        {!isAndroidMobile && (
         <View
           style={[styles.segmentedWrap, { borderColor: cardBorder }]}
           onLayout={(e) => setSegmentedWidth(e.nativeEvent.layout.width)}
@@ -373,8 +375,9 @@ const TamilMvSettingsScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
         </View>
+        )}
 
-        {activeTab === 'server' ? (
+        {!isAndroidMobile && activeTab === 'server' ? (
           <Animated.View
             style={[
               styles.serverContainer,

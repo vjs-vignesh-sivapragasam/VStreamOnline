@@ -9,7 +9,6 @@ import {
 } from 'react-native';
 import { ActivityIndicator, Text } from '@/components/Themed';
 import { LinearGradient } from 'expo-linear-gradient';
-import { BlurView } from 'expo-blur';
 import { GroupedItem, Language, TorrentItem, useTamilMV, useTamilMVTopReleases, cleanTopicTitle } from '@/hooks/useTamilMv';
 import { tmdbService, TmdbDetails } from '@/services/TmdbService';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -424,45 +423,24 @@ export default function PosterCarousel({
             />
 
             {data.length > 1 && (
-                <View
-                    style={[
-                        styles.paginationContainer,
-                        {
-                            bottom: 12,
-                        },
-                    ]}
-                >
-                    <BlurView intensity={35} tint="dark" style={styles.paginationBlur}>
-                        <View style={styles.paginationRow}>
-                            {/* Movies count text e.g. 1 / 15 */}
-                            <View style={styles.movieCountBadge}>
-                                <Text style={styles.movieCountCurrent}>{activeIndex + 1}</Text>
-                                <Text style={styles.movieCountDivider}>/</Text>
-                                <Text style={styles.movieCountTotal}>{data.length}</Text>
-                            </View>
-
-                            <View style={styles.paginationDividerPipe} />
-
-                            {/* Moving dots */}
-                            <View style={styles.paginationDots}>
-                                {data.slice(0, Math.min(data.length, 10)).map((_, index) => {
-                                    const isActive = activeIndex === index || (activeIndex >= 10 && index === 9);
-                                    return (
-                                        <TouchableOpacity
-                                            key={`dot-${index}`}
-                                            style={[
-                                                styles.paginationDot,
-                                                isActive && [styles.paginationDotActive, { backgroundColor: theme.primary }],
-                                            ]}
-                                            onPress={() => scrollToIndex(index)}
-                                            hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
-                                            activeOpacity={0.7}
-                                        />
-                                    );
-                                })}
-                            </View>
-                        </View>
-                    </BlurView>
+                <View style={[styles.paginationContainer, { bottom: 12 }]}>
+                    <View style={styles.paginationDots}>
+                        {data.slice(0, Math.min(data.length, 10)).map((_, index) => {
+                            const isActive = activeIndex === index || (activeIndex >= 10 && index === 9);
+                            return (
+                                <TouchableOpacity
+                                    key={`dot-${index}`}
+                                    style={[
+                                        styles.paginationDot,
+                                        isActive && [styles.paginationDotActive, { backgroundColor: theme.primary }],
+                                    ]}
+                                    onPress={() => scrollToIndex(index)}
+                                    hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+                                    activeOpacity={0.7}
+                                />
+                            );
+                        })}
+                    </View>
                 </View>
             )}
         </View>
@@ -602,53 +580,8 @@ const styles = StyleSheet.create({
         position: 'absolute',
         bottom: 12,
         alignSelf: 'center',
-        borderRadius: 22,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.14)',
-        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.35,
-        shadowRadius: 8,
-        elevation: 6,
-    },
-    paginationBlur: {
-        paddingHorizontal: 12,
-        paddingVertical: 6,
-    },
-    paginationRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    movieCountBadge: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingRight: 2,
-    },
-    movieCountCurrent: {
-        fontSize: 12,
-        fontWeight: '800',
-        color: '#ffffff',
-        letterSpacing: 0.2,
-    },
-    movieCountDivider: {
-        fontSize: 11,
-        fontWeight: '500',
-        color: 'rgba(255, 255, 255, 0.4)',
-        marginHorizontal: 1,
-    },
-    movieCountTotal: {
-        fontSize: 11,
-        fontWeight: '600',
-        color: 'rgba(255, 255, 255, 0.6)',
-    },
-    paginationDividerPipe: {
-        width: 1,
-        height: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.22)',
-        marginHorizontal: 2,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
     },
     paginationDots: {
         flexDirection: 'row',

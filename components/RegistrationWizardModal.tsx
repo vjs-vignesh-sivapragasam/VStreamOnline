@@ -1,13 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
   Image,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -17,9 +17,7 @@ import Animated, {
   Easing,
   FadeIn,
   FadeInDown,
-  FadeInRight,
   FadeInUp,
-  FadeOutLeft,
   ZoomIn,
   useAnimatedStyle,
   useSharedValue,
@@ -311,6 +309,53 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
     setStep(TOTAL_STEPS - 1);
   }, [triggerHaptic]);
 
+  const swipeRef = useRef({ step, submitting, successDone, handleNext, handleBack });
+  swipeRef.current = { step, submitting, successDone, handleNext, handleBack };
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => {
+          const { submitting: isSub, successDone: isDone } = swipeRef.current;
+          return !isSub && !isDone;
+        },
+        onMoveShouldSetPanResponder: (_, gestureState) => {
+          const { submitting: isSub, successDone: isDone } = swipeRef.current;
+          if (isSub || isDone) return false;
+          return (
+            Math.abs(gestureState.dx) > 12 &&
+            Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.2
+          );
+        },
+        onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+          const { submitting: isSub, successDone: isDone } = swipeRef.current;
+          if (isSub || isDone) return false;
+          return (
+            Math.abs(gestureState.dx) > 15 &&
+            Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.2
+          );
+        },
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderRelease: (_, gestureState) => {
+          const {
+            step: curStep,
+            submitting: isSub,
+            successDone: isDone,
+            handleNext: goNext,
+            handleBack: goBack,
+          } = swipeRef.current;
+          if (isSub || isDone) return;
+
+          if ((gestureState.dx < -35 || gestureState.vx < -0.3) && curStep < TOTAL_STEPS - 1) {
+            goNext();
+          } else if ((gestureState.dx > 35 || gestureState.vx > 0.3) && curStep > 0) {
+            goBack();
+          }
+        },
+      }),
+    []
+  );
+
   const handleRegister = useCallback(async () => {
     const cleanUser = username.trim();
     const cleanEmail = email.trim().toLowerCase();
@@ -401,7 +446,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
 
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior="height"
+          behavior="padding"
         >
           {/* Top Bar */}
           <View style={[styles.topBar, { paddingTop: Math.max(insets.top, 16) + 8 }]}>
@@ -427,14 +472,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
             )}
           </View>
 
-          <ScrollView
-            contentContainerStyle={[
-              styles.scrollContent,
-              { paddingBottom: Math.max(insets.bottom, 20) + 16 },
-            ]}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
+          <View style={styles.contentStage} {...panResponder.panHandlers}>
             {successDone ? (
               <Animated.View
                 entering={ZoomIn.duration(400)}
@@ -454,12 +492,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                 </Text>
               </Animated.View>
             ) : currentSlide ? (
-              <Animated.View
-                key={currentSlide.id}
-                entering={FadeInRight.duration(340)}
-                exiting={FadeOutLeft.duration(220)}
-                style={styles.slideWrap}
-              >
+              <View key={currentSlide.id} style={styles.slideWrap}>
                 {/* Hero Animated Icon Stage */}
                 <View style={styles.heroStage}>
                   <Animated.View
@@ -486,7 +519,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                     >
                       <Ionicons
                         name={currentSlide.heroIcon}
-                        size={48}
+                        size={38}
                         color={currentSlide.accentColor}
                       />
                     </LinearGradient>
@@ -563,19 +596,15 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                     </Animated.View>
                   ))}
                 </View>
-              </Animated.View>
+              </View>
             ) : (
               /* Step 4: Device Registration Form */
-              <Animated.View
-                key="register-form"
-                entering={FadeInRight.duration(340)}
-                style={styles.slideWrap}
-              >
+              <View key="register-form" style={styles.slideWrap}>
                 <View style={styles.formHeroStage}>
                   <Animated.View
                     style={[
                       styles.pulseOuterRing,
-                      { width: 112, height: 112, borderRadius: 56, borderColor: `${activeAccent}28` },
+                      { width: 92, height: 92, borderRadius: 46, borderColor: `${activeAccent}28` },
                       pulseRingStyle,
                     ]}
                   />
@@ -687,13 +716,13 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                 <Text style={styles.versionLabel}>
                   Vplex v{Constants.expoConfig?.version || '1.0.0'}
                 </Text>
-              </Animated.View>
+              </View>
             )}
-          </ScrollView>
+          </View>
 
           {/* Bottom Navigation Footer */}
           {!successDone && (
-            <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 24) + 32 }]}>
+            <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 18 }]}>
               {/* Progress Dots */}
               <View style={styles.dotsRow}>
                 {Array.from({ length: TOTAL_STEPS }).map((_, idx) => (
@@ -707,7 +736,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
               </View>
 
               <View style={styles.footerButtonsRow}>
-                {step > 0 ? (
+                {step > 0 && (
                   <TouchableOpacity
                     onPress={handleBack}
                     disabled={submitting}
@@ -717,13 +746,6 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                     <Ionicons name="arrow-back" size={18} color="#E5E7EB" />
                     <Text style={styles.backBtnText}>Back</Text>
                   </TouchableOpacity>
-                ) : (
-                  <View style={styles.stepCounterPill}>
-                    <Ionicons name="layers-outline" size={14} color="#9CA3AF" />
-                    <Text style={styles.stepCounterText}>
-                      {step + 1} / {TOTAL_STEPS}
-                    </Text>
-                  </View>
                 )}
 
                 {!isFormStep ? (
@@ -848,11 +870,11 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#D1D5DB',
   },
-  scrollContent: {
-    flexGrow: 1,
+  contentStage: {
+    flex: 1,
     paddingHorizontal: 22,
-    paddingTop: 10,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   slideWrap: {
     alignItems: 'center',
@@ -861,31 +883,31 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   heroStage: {
-    width: 156,
-    height: 156,
+    width: 124,
+    height: 124,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 14,
+    marginBottom: 10,
   },
   formHeroStage: {
-    width: 120,
-    height: 120,
+    width: 96,
+    height: 96,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
+    marginBottom: 8,
   },
   pulseOuterRing: {
     position: 'absolute',
-    width: 140,
-    height: 140,
-    borderRadius: 70,
+    width: 114,
+    height: 114,
+    borderRadius: 57,
     borderWidth: 1.5,
   },
   pulseInnerRing: {
     position: 'absolute',
-    width: 112,
-    height: 112,
-    borderRadius: 56,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
     borderWidth: 1,
   },
   heroIconBox: {
@@ -893,17 +915,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heroIconGradient: {
-    width: 88,
-    height: 88,
-    borderRadius: 28,
+    width: 72,
+    height: 72,
+    borderRadius: 22,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   formHeroCircle: {
-    width: 82,
-    height: 82,
-    borderRadius: 26,
+    width: 68,
+    height: 68,
+    borderRadius: 22,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -912,10 +934,10 @@ const styles = StyleSheet.create({
   formHeroLogo: {
     width: '100%',
     height: '100%',
-    borderRadius: 24,
+    borderRadius: 20,
   },
   versionLabel: {
-    marginTop: 14,
+    marginTop: 10,
     fontSize: 12,
     fontWeight: '600',
     color: 'rgba(156, 163, 175, 0.75)',
@@ -923,9 +945,9 @@ const styles = StyleSheet.create({
   },
   orbitBadge: {
     position: 'absolute',
-    width: 34,
-    height: 34,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 11,
     backgroundColor: '#12131E',
     borderWidth: 1,
     alignItems: 'center',
@@ -941,10 +963,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 20,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: 8,
   },
   pillBadgeText: {
     fontSize: 11,
@@ -952,25 +974,25 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   slideTitle: {
-    fontSize: 27,
+    fontSize: 24,
     fontWeight: '800',
     color: '#FFFFFF',
     textAlign: 'center',
-    lineHeight: 33,
+    lineHeight: 30,
     letterSpacing: -0.4,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   slideSubtitle: {
-    fontSize: 14,
+    fontSize: 13.5,
     color: '#9CA3AF',
     textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
+    lineHeight: 19,
+    marginBottom: 14,
     paddingHorizontal: 8,
   },
   featureList: {
     width: '100%',
-    gap: 10,
+    gap: 8,
   },
   featureCard: {
     flexDirection: 'row',
@@ -979,14 +1001,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',
-    borderRadius: 18,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 13,
   },
   featureIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -995,30 +1017,30 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   featureTitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
-    marginBottom: 2,
+    marginBottom: 1,
   },
   featureDesc: {
-    fontSize: 12.5,
+    fontSize: 12,
     color: '#9CA3AF',
-    lineHeight: 17,
+    lineHeight: 16,
   },
   formCard: {
     width: '100%',
     backgroundColor: 'rgba(255, 255, 255, 0.045)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
-    borderRadius: 22,
-    padding: 18,
+    borderRadius: 20,
+    padding: 15,
   },
   inputLabel: {
     fontSize: 11,
     fontWeight: '800',
     color: '#9CA3AF',
     letterSpacing: 0.9,
-    marginBottom: 7,
+    marginBottom: 6,
   },
   inputWrap: {
     flexDirection: 'row',
@@ -1026,9 +1048,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 10, 16, 0.85)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    height: 50,
+    borderRadius: 13,
+    paddingHorizontal: 12,
+    height: 46,
   },
   inputIcon: {
     marginRight: 10,
@@ -1036,20 +1058,20 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: '600',
   },
   noPaymentBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 14,
+    marginTop: 12,
     backgroundColor: 'rgba(52, 211, 153, 0.1)',
     borderWidth: 1,
     borderColor: 'rgba(52, 211, 153, 0.25)',
     borderRadius: 12,
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   noPaymentText: {
     flex: 1,
@@ -1114,22 +1136,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#E5E7EB',
   },
-  stepCounterPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    height: 50,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.08)',
-  },
-  stepCounterText: {
-    fontSize: 13.5,
-    fontWeight: '700',
-    color: '#9CA3AF',
-  },
   primaryBtnWrap: {
     flex: 1,
   },
@@ -1139,6 +1145,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     height: 50,
+    width: '100%',
     borderRadius: 16,
     paddingHorizontal: 20,
   },

@@ -58,6 +58,27 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
   const isMutedRef = useRef(isMuted);
   isMutedRef.current = isMuted;
 
+  const callbacksRef = useRef({
+    onBrightnessChange,
+    onVolumeChange,
+    onMuteChange,
+    onTap,
+    onDoubleTapLeft,
+    onDoubleTapRight,
+    containerWidth,
+    containerHeight,
+  });
+  callbacksRef.current = {
+    onBrightnessChange,
+    onVolumeChange,
+    onMuteChange,
+    onTap,
+    onDoubleTapLeft,
+    onDoubleTapRight,
+    containerWidth,
+    containerHeight,
+  };
+
   const lastTapTimeRef = useRef<number>(0);
   const lastTapSideRef = useRef<'left' | 'right' | null>(null);
   const singleTapTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -112,22 +133,33 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
     let startVal = 0;
     let isDragging = false;
 
+    const getScreenW = () => {
+      const cw = callbacksRef.current.containerWidth;
+      return cw > 0 ? cw : Dimensions.get('window').width;
+    };
+
+    const getScreenH = () => {
+      const ch = callbacksRef.current.containerHeight;
+      return ch > 0 ? ch : Dimensions.get('window').height;
+    };
+
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, gestureState) => {
-        return Math.abs(gestureState.dy) > 8;
+        return Math.abs(gestureState.dy) > 8 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx);
       },
+      onMoveShouldSetPanResponderCapture: (_, gestureState) => {
+        return Math.abs(gestureState.dy) > 10 && Math.abs(gestureState.dy) > Math.abs(gestureState.dx) * 1.2;
+      },
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt, _) => {
-        const { locationX } = evt.nativeEvent;
-        const screenW =
-          containerWidth > 0
-            ? containerWidth
-            : Math.max(Dimensions.get('window').width, Dimensions.get('window').height);
-        activeType = locationX < screenW / 2 ? 'volume' : 'brightness';
+        const touchX = evt.nativeEvent.pageX ?? evt.nativeEvent.locationX ?? 0;
+        const screenW = getScreenW();
+        activeType = touchX < screenW / 2 ? 'volume' : 'brightness';
         startVal = activeType === 'brightness' ? brightnessRef.current : (isMutedRef.current ? 0 : volumeRef.current);
         isDragging = false;
       },
-      onPanResponderMove: (evt, gestureState) => {
+      onPanResponderMove: (_, gestureState) => {
         if (Math.abs(gestureState.dy) > 8) {
           isDragging = true;
           if (singleTapTimerRef.current) {
@@ -135,39 +167,32 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
             singleTapTimerRef.current = null;
           }
 
-          const screenH =
-            containerHeight > 0
-              ? containerHeight
-              : Math.min(Dimensions.get('window').width, Dimensions.get('window').height);
-
+          const screenH = getScreenH();
           // Moving up decreases dy, so -dy is positive
-          const delta = -gestureState.dy / (screenH * 0.7);
+          const delta = -gestureState.dy / (screenH * 0.65);
           const rawVal = startVal + delta;
 
           if (activeType === 'brightness') {
             const clamped = Math.min(Math.max(rawVal, 0.1), 1.0);
-            onBrightnessChange(clamped);
+            callbacksRef.current.onBrightnessChange(clamped);
             showHud('brightness', Math.round(clamped * 100));
           } else if (activeType === 'volume') {
             const clamped = Math.min(Math.max(rawVal, 0.0), 1.0);
             if (clamped > 0 && isMutedRef.current) {
-              onMuteChange(false);
+              callbacksRef.current.onMuteChange(false);
             } else if (clamped === 0 && !isMutedRef.current) {
-              onMuteChange(true);
+              callbacksRef.current.onMuteChange(true);
             }
-            onVolumeChange(clamped);
+            callbacksRef.current.onVolumeChange(clamped);
             showHud('volume', Math.round(clamped * 100));
           }
         }
       },
       onPanResponderRelease: (evt, gestureState) => {
         if (!isDragging && Math.abs(gestureState.dx) < 10 && Math.abs(gestureState.dy) < 10) {
-          const { locationX } = evt.nativeEvent;
-          const screenW =
-            containerWidth > 0
-              ? containerWidth
-              : Math.max(Dimensions.get('window').width, Dimensions.get('window').height);
-          const side = locationX < screenW / 2 ? 'left' : 'right';
+          const touchX = evt.nativeEvent.pageX ?? evt.nativeEvent.locationX ?? 0;
+          const screenW = getScreenW();
+          const side = touchX < screenW / 2 ? 'left' : 'right';
           const now = Date.now();
           const timeSinceLastTap = now - lastTapTimeRef.current;
 
@@ -180,10 +205,10 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
             lastTapTimeRef.current = 0;
             lastTapSideRef.current = null;
             triggerDoubleTapFeedback(side);
-            if (side === 'left' && onDoubleTapLeft) {
-              onDoubleTapLeft();
-            } else if (side === 'right' && onDoubleTapRight) {
-              onDoubleTapRight();
+            if (side === 'left' && callbacksRef.current.onDoubleTapLeft) {
+              callbacksRef.current.onDoubleTapLeft();
+            } else if (side === 'right' && callbacksRef.current.onDoubleTapRight) {
+              callbacksRef.current.onDoubleTapRight();
             }
           } else {
             // SINGLE TAP
@@ -193,7 +218,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
               clearTimeout(singleTapTimerRef.current);
             }
             singleTapTimerRef.current = setTimeout(() => {
-              onTap();
+              callbacksRef.current.onTap();
               singleTapTimerRef.current = null;
               lastTapTimeRef.current = 0;
               lastTapSideRef.current = null;
@@ -211,19 +236,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
         isDragging = false;
       },
     });
-  }, [
-    containerWidth,
-    containerHeight,
-    onBrightnessChange,
-    onVolumeChange,
-    onMuteChange,
-    showHud,
-    hideHudDelayed,
-    triggerDoubleTapFeedback,
-    onDoubleTapLeft,
-    onDoubleTapRight,
-    onTap,
-  ]);
+  }, [showHud, hideHudDelayed, triggerDoubleTapFeedback]);
 
   const getVolumeIcon = () => {
     if (isMuted || hudValue === 0) return 'volume-mute';
@@ -233,7 +246,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
   };
 
   return (
-    <View style={StyleSheet.absoluteFill} {...panResponder.panHandlers}>
+    <View collapsable={false} style={[StyleSheet.absoluteFill, { backgroundColor: 'transparent' }]} {...panResponder.panHandlers}>
       {children}
 
       {/* Screen Brightness Dimming Layer (Zero permission, 100% reliable) */}

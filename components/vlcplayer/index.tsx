@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from "react";
-import { TouchableOpacity, Animated, Platform } from "react-native";
+import { TouchableOpacity, Animated, Platform, useWindowDimensions } from "react-native";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { MenuComponentRef, MenuView } from '@react-native-menu/menu';
 import { WebMenu } from "@/components/WebMenuView";
@@ -24,6 +24,7 @@ import {
     CenterControls,
     ProgressBar,
     ContentFitLabel,
+    MxPlayerGestures,
     SubtitleDisplay,
     SubtitlePosition,
     ErrorDisplay,
@@ -107,6 +108,9 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
 
     const [contentFit, setContentFit] = useState<'contain' | 'stretch' | 'cover'>('cover');
     const [showContentFitLabel, setShowContentFitLabel] = useState(false);
+    const { width: winWidth, height: winHeight } = useWindowDimensions();
+    const [brightness, setBrightness] = useState(1.0);
+    const [volume, setVolume] = useState(1.0);
     const [isPaused, setIsPaused] = useState(false);
     const [videoError, setVideoError] = useState<string | null>(null);
     const [availableAudioTracks, setAvailableAudioTracks] = useState<any[]>([]);
@@ -541,7 +545,13 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         showControlsTemporarily();
     }, [showControlsTemporarily, playerState]);
 
+    const handleVolumeChange = useCallback((newVol: number) => {
+        setVolume(newVol);
+        videoRef.current?.setVolume?.(newVol);
+    }, []);
+
     const handleSkipBackward = useCallback(() => skipTime(-10), [skipTime]);
+    const handleDoubleTapForward = useCallback(() => skipTime(10), [skipTime]);
     const handleSkipForward = useCallback(() => skipTime(30), [skipTime]);
 
     if (videoError) {
@@ -585,7 +595,19 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 bufferText={effectiveBufferText}
             />
 
-            <TouchableOpacity style={styles.touchArea} activeOpacity={1} onPress={handleOverlayPress} />
+            <MxPlayerGestures
+                brightness={brightness}
+                onBrightnessChange={setBrightness}
+                volume={volume}
+                onVolumeChange={handleVolumeChange}
+                isMuted={settings.isMuted}
+                onMuteChange={settings.setIsMuted}
+                containerWidth={winWidth}
+                containerHeight={winHeight}
+                onTap={handleOverlayPress}
+                onDoubleTapLeft={handleSkipBackward}
+                onDoubleTapRight={handleDoubleTapForward}
+            >
 
             {!!currentSubtitleText && (
                 <SubtitleDisplay
@@ -627,7 +649,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                             )}
 
                             <TouchableOpacity style={styles.controlButton} onPress={handleMuteToggle}>
-                                <Ionicons name={settings.isMuted ? "volume-mute" : "volume-high"} size={24} color="white" />
+                                <Ionicons name={settings.isMuted || volume === 0 ? "volume-mute" : volume < 0.4 ? "volume-low" : volume < 0.8 ? "volume-medium" : "volume-high"} size={24} color="white" />
                             </TouchableOpacity>
                             <TouchableOpacity style={styles.controlButton} onPress={cycleContentFit}>
                                 <MaterialIcons name={getContentFitIcon()} size={24} color="white" />
@@ -723,6 +745,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 contentFit={contentFit as any}
                 opacity={contentFitLabelOpacity}
             />
+            </MxPlayerGestures>
         </View>
     );
 };

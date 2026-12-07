@@ -285,11 +285,9 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
   // Animation values (all 100% native driver compatible)
   const masterFade = useRef(new Animated.Value(1)).current;
 
-  // 1. Opening Light Streak & Ambient Aura
+  // 1. Opening Light Streak
   const streakScaleX = useRef(new Animated.Value(0)).current;
   const streakOpacity = useRef(new Animated.Value(0)).current;
-  const auraScale = useRef(new Animated.Value(0.4)).current;
-  const auraOpacity = useRef(new Animated.Value(0.4)).current;
   const flareOpacity = useRef(new Animated.Value(0)).current;
 
   // 2. Letter 'V' (Netflix-style scale-down snap-in)
@@ -453,17 +451,6 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           useNativeDriver: true,
         }),
       ]),
-      Animated.timing(auraScale, {
-        toValue: 1.25,
-        duration: 1200,
-        easing: Easing.out(Easing.cubic),
-        useNativeDriver: true,
-      }),
-      Animated.timing(auraOpacity, {
-        toValue: 0.5,
-        duration: 800,
-        useNativeDriver: true,
-      }),
       Animated.timing(flareOpacity, {
         toValue: 0.6,
         duration: 700,
@@ -647,12 +634,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           duration: 400,
           useNativeDriver: true,
         }),
-        Animated.timing(auraScale, {
-          toValue: 1.45,
-          duration: 800,
-          useNativeDriver: true,
-        }),
-      ]).start();
+        ]).start();
     }, 3200);
 
     // 6. T = 3.7s: Musical Decay Step 3 (Whisper fade-out into silence)
@@ -720,28 +702,6 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
 
         {/* 1. Deep Cinematic Dark Backdrop */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: '#08080a' }]} />
-
-        {/* 2. Soft Golden Radial Aura behind logo */}
-        <Animated.View
-          style={[
-            styles.radialAuraWrap,
-            {
-              opacity: auraOpacity,
-              transform: [{ scale: auraScale }],
-            },
-          ]}
-          pointerEvents="none"
-        >
-          <LinearGradient
-            colors={[
-              'rgba(229, 168, 50, 0.18)',
-              'rgba(229, 168, 50, 0.08)',
-              'rgba(229, 168, 50, 0.02)',
-              'transparent',
-            ]}
-            style={styles.radialAura}
-          />
-        </Animated.View>
 
         {/* 3. Opening Golden-Amber Light Streak */}
         <Animated.View
@@ -990,19 +950,6 @@ const styles = StyleSheet.create({
     left: 0,
     width: '100%',
     height: '100%',
-  },
-  radialAuraWrap: {
-    position: 'absolute',
-    width: 380,
-    height: 380,
-    borderRadius: 190,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  radialAura: {
-    width: '100%',
-    height: '100%',
-    borderRadius: 190,
   },
   centerStreakWrap: {
     position: 'absolute',

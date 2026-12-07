@@ -2687,6 +2687,8 @@ const SearchScreen = () => {
               ))}
             </View>
           </View>
+
+          <BottomSpacing space={80} />
         </ScrollView>
       )}
     </SafeAreaView>

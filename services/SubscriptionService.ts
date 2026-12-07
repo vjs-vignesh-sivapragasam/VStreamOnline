@@ -402,13 +402,14 @@ class SubscriptionService {
     const cfg = this.getSupabaseConfig();
     const nowMs = Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const deviceId = this.state.deviceId;
+    let targetDeviceId = this.state.deviceId;
     const { osVersion, deviceModel, appVersion } = this.getAndroidDeviceMetadata();
 
     if (cfg && Platform.OS === 'android') {
       try {
-        const checkRes = await fetch(
-          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at`,
+        // Email is the unique key for registration in `deviceDetails`
+        const emailCheckRes = await fetch(
+          `${cfg.url}/rest/v1/deviceDetails?email=eq.${encodeURIComponent(cleanEmail)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at&limit=1`,
           {
             headers: {
               apikey: cfg.anonKey,
@@ -418,36 +419,15 @@ class SubscriptionService {
           }
         );
 
-        if (!checkRes.ok) {
-          return { ok: false, error: `Server returned ${checkRes.status}. Please try again.` };
+        if (!emailCheckRes.ok) {
+          return { ok: false, error: `Server returned ${emailCheckRes.status}. Please try again.` };
         }
 
-        let existingRows = await checkRes.json();
-        let targetDeviceId = deviceId;
-
-        // If not found by device_id (e.g. after app reinstall / cleared data), match by email to update existing record
-        if (!Array.isArray(existingRows) || existingRows.length === 0) {
-          const emailCheckRes = await fetch(
-            `${cfg.url}/rest/v1/deviceDetails?email=eq.${encodeURIComponent(cleanEmail)}&select=device_id,open_count,is_blocked,is_subscribed,trial_ends_at&limit=1`,
-            {
-              headers: {
-                apikey: cfg.anonKey,
-                Authorization: `Bearer ${cfg.anonKey}`,
-                Accept: 'application/json',
-              },
-            }
-          );
-          if (emailCheckRes.ok) {
-            const emailRows = await emailCheckRes.json();
-            if (Array.isArray(emailRows) && emailRows.length > 0) {
-              existingRows = emailRows;
-              targetDeviceId = emailRows[0].device_id;
-            }
-          }
-        }
+        const existingRows = await emailCheckRes.json();
 
         if (Array.isArray(existingRows) && existingRows.length > 0) {
           const matchedRow = existingRows[0];
+          targetDeviceId = matchedRow.device_id || targetDeviceId;
           const remoteBlocked = Boolean(matchedRow.is_blocked);
           const remoteSubscribed = Boolean(matchedRow.is_subscribed);
           const remoteTrialEnds = matchedRow.trial_ends_at ? new Date(matchedRow.trial_ends_at).getTime() : 0;
@@ -476,7 +456,7 @@ class SubscriptionService {
           }
 
           const patchRes = await fetch(
-            `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(targetDeviceId)}`,
+            `${cfg.url}/rest/v1/deviceDetails?email=eq.${encodeURIComponent(cleanEmail)}`,
             {
               method: 'PATCH',
               headers: {
@@ -498,6 +478,11 @@ class SubscriptionService {
             return { ok: false, error: `Registration failed (${patchRes.status}). Please try again.` };
           }
         } else {
+          // New unique email: ensure a fresh device_id if this device was previously registered under another email
+          if (this.state.deviceRegistered || (this.state.email && this.state.email !== cleanEmail)) {
+            targetDeviceId = generateDeviceId();
+          }
+
           const freshTrialStart = this.isSubscribedActive() ? this.state.trialStartedAt : nowMs;
           const freshTrialEnd = this.isSubscribedActive()
             ? this.state.trialEndsAt
@@ -506,6 +491,7 @@ class SubscriptionService {
           if (!this.isSubscribedActive()) {
             this.saveState({
               ...this.state,
+              deviceId: targetDeviceId,
               status: 'trial',
               trialStartedAt: freshTrialStart,
               trialEndsAt: freshTrialEnd,
@@ -520,7 +506,7 @@ class SubscriptionService {
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-              device_id: deviceId,
+              device_id: targetDeviceId,
               platform: 'android',
               os_version: osVersion,
               device_model: deviceModel,
@@ -536,6 +522,9 @@ class SubscriptionService {
             }),
           });
           if (!postRes.ok) {
+            if (postRes.status === 409) {
+              return { ok: false, error: 'This email is already registered. Please use another email or try again.' };
+            }
             return { ok: false, error: `Registration failed (${postRes.status}). Please try again.` };
           }
         }
@@ -550,6 +539,7 @@ class SubscriptionService {
 
     const nextState: LocalSubscriptionState = {
       ...this.state,
+      deviceId: targetDeviceId,
       username: cleanUsername,
       email: cleanEmail,
       deviceRegistered: true,
