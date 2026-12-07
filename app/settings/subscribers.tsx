@@ -277,7 +277,7 @@ export default function AdminSubscribersScreen() {
   const [devicePromoCode, setDevicePromoCode] = useState('');
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [isBlockingDevice, setIsBlockingDevice] = useState(false);
-  const [isGrantingAccess, setIsGrantingAccess] = useState(false);
+
   const [devicePromoMsg, setDevicePromoMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
@@ -478,133 +478,6 @@ export default function AdminSubscribersScreen() {
     }
   };
 
-  const handleExtendTrial = async (dev: DeviceRow, days: number) => {
-    await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const cfg = getSupabaseConfig();
-    if (!cfg) return;
-
-    const currentEnd = dev.trial_ends_at ? new Date(dev.trial_ends_at).getTime() : 0;
-    const baseMs = !isNaN(currentEnd) && currentEnd > Date.now() ? currentEnd : Date.now();
-    const nextTrialEndsIso = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
-
-    setIsGrantingAccess(true);
-    setDevicePromoMsg(null);
-    try {
-      const res = await fetch(
-        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(dev.device_id)}`,
-        {
-          method: 'PATCH',
-          headers: {
-            apikey: cfg.anonKey,
-            Authorization: `Bearer ${cfg.anonKey}`,
-            'Content-Type': 'application/json',
-            Prefer: 'return=representation',
-          },
-          body: JSON.stringify({ trial_ends_at: nextTrialEndsIso }),
-        }
-      );
-      if (res.ok) {
-        setDevices((prev) =>
-          prev.map((item) =>
-            item.device_id === dev.device_id ? { ...item, trial_ends_at: nextTrialEndsIso } : item
-          )
-        );
-        setSelectedDevice((prev) =>
-          prev && prev.device_id === dev.device_id
-            ? { ...prev, trial_ends_at: nextTrialEndsIso }
-            : prev
-        );
-        setDevicePromoMsg({
-          ok: true,
-          text: `Extended trial by +${days} day${days === 1 ? '' : 's'}!`,
-        });
-      } else {
-        setDevicePromoMsg({ ok: false, text: 'Failed to extend trial.' });
-      }
-    } catch {
-      setDevicePromoMsg({ ok: false, text: 'Network error extending trial.' });
-    } finally {
-      setIsGrantingAccess(false);
-    }
-  };
-
-  const handleManualGrant = (dev: DeviceRow, days: number) => {
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert(
-      `Grant ${days}-Day Pass`,
-      `Activate ${days} days of full access for "${dev.device_model || dev.device_id}" without consuming a promo code?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: `Grant +${days} Days`,
-          onPress: async () => {
-            const cfg = getSupabaseConfig();
-            if (!cfg) return;
-            setIsGrantingAccess(true);
-            setDevicePromoMsg(null);
-            const nowMs = Date.now();
-            const nowIso = new Date(nowMs).toISOString();
-            const expiresIso = new Date(nowMs + days * 24 * 60 * 60 * 1000).toISOString();
-            const headers = {
-              apikey: cfg.anonKey,
-              Authorization: `Bearer ${cfg.anonKey}`,
-              'Content-Type': 'application/json',
-              Prefer: 'return=representation',
-            };
-            try {
-              const patchDev = await fetch(
-                `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(dev.device_id)}`,
-                {
-                  method: 'PATCH',
-                  headers,
-                  body: JSON.stringify({ is_subscribed: true }),
-                }
-              );
-              if (!patchDev.ok) {
-                setDevicePromoMsg({ ok: false, text: 'Failed to update device status.' });
-                return;
-              }
-              await fetch(`${cfg.url}/rest/v1/subscriptionDetails`, {
-                method: 'POST',
-                headers,
-                body: JSON.stringify({
-                  username: dev.username || dev.device_model || 'Admin Grant',
-                  email: dev.email || `${dev.device_id}@device.local`,
-                  device_id: dev.device_id,
-                  plan_name: `Admin Grant (${days} Days)`,
-                  base_amount_inr: 19,
-                  discount_amount_inr: 19,
-                  final_amount_inr: 0,
-                  payment_method: 'admin_grant',
-                  status: 'active',
-                  subscribed_at: nowIso,
-                  expires_at: expiresIso,
-                }),
-              }).catch(() => {});
-
-              setDevices((prev) =>
-                prev.map((item) =>
-                  item.device_id === dev.device_id ? { ...item, is_subscribed: true } : item
-                )
-              );
-              setSelectedDevice((prev) =>
-                prev && prev.device_id === dev.device_id ? { ...prev, is_subscribed: true } : prev
-              );
-              setDevicePromoMsg({
-                ok: true,
-                text: `Granted ${days}-day pass (no promo code used)!`,
-              });
-              fetchAdminData();
-            } catch {
-              setDevicePromoMsg({ ok: false, text: 'Network error granting access.' });
-            } finally {
-              setIsGrantingAccess(false);
-            }
-          },
-        },
-      ]
-    );
-  };
   const handleToggleBlockDevice = (dev: DeviceRow) => {
     const nextBlocked = !Boolean(dev.is_blocked);
     triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
@@ -979,12 +852,12 @@ export default function AdminSubscribersScreen() {
                   contentContainerStyle={styles.modalScrollContent}
                   keyboardShouldPersistTaps="handled"
                 >
-                  {/* Modal Header Banner */}
+                  {/* Modern Profile Hero Card */}
                   <LinearGradient
-                    colors={[`${mode.color}24`, 'rgba(20, 22, 32, 0.96)']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.modalHeaderCard, { borderColor: `${mode.color}45` }]}
+                    colors={[`${mode.color}28`, 'rgba(22, 24, 36, 0.98)', 'rgba(14, 15, 22, 0.99)']}
+                    start={{ x: 0.1, y: 0 }}
+                    end={{ x: 0.9, y: 1 }}
+                    style={[styles.profileHeroCard, { borderColor: `${mode.color}40` }]}
                   >
                     <View style={styles.modalTopBarRow}>
                       <View style={styles.modalStatusRow}>
@@ -1003,183 +876,179 @@ export default function AdminSubscribersScreen() {
                       </TouchableOpacity>
                     </View>
 
-                    <View style={styles.modalDeviceHeroRow}>
-                      <View style={[styles.modalIconBox, { backgroundColor: `${mode.color}22`, borderColor: `${mode.color}55` }]}>
-                        <Ionicons name="phone-portrait" size={24} color={mode.color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.modalDeviceName}>
-                          {selectedDevice.device_model || 'Android Device'}
-                        </Text>
-                        <View style={styles.modalMetaBadgesWrap}>
-                          <View style={styles.modalMetaChip}>
-                            <Text style={styles.modalMetaChipText}>
-                              {(selectedDevice.platform || 'android').toUpperCase()}
-                            </Text>
-                          </View>
-                          {selectedDevice.os_version ? (
-                            <View style={styles.modalMetaChip}>
-                              <Text style={styles.modalMetaChipText}>
-                                {selectedDevice.os_version}
+                    {/* Centered Avatar & Identity */}
+                    <View style={styles.profileIdentityWrap}>
+                      <View style={styles.profileAvatarOuter}>
+                        <LinearGradient
+                          colors={[mode.color, `${mode.color}55`, 'rgba(255,255,255,0.14)']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={styles.profileAvatarRing}
+                        >
+                          <View style={styles.profileAvatarInner}>
+                            {selectedDevice.username ? (
+                              <Text style={[styles.profileAvatarInitial, { color: mode.color }]}>
+                                {selectedDevice.username.trim().charAt(0).toUpperCase()}
                               </Text>
-                            </View>
-                          ) : null}
+                            ) : (
+                              <Ionicons name="phone-portrait" size={30} color={mode.color} />
+                            )}
+                          </View>
+                        </LinearGradient>
+                        <View style={[styles.profileStatusDot, { backgroundColor: mode.color }]} />
+                      </View>
+
+                      <Text style={styles.profileDisplayName} selectable>
+                        {selectedDevice.username || selectedDevice.device_model || 'Android Device'}
+                      </Text>
+
+                      <Text style={styles.profileDeviceSubtitle}>
+                        {selectedDevice.username
+                          ? selectedDevice.device_model || 'Android Device'
+                          : 'Guest Device Profile'}
+                      </Text>
+
+                      <View style={styles.profileEmailPill}>
+                        <Ionicons
+                          name="mail-outline"
+                          size={12}
+                          color={selectedDevice.email ? '#D1D1D6' : '#6E6E73'}
+                        />
+                        <Text
+                          style={[
+                            styles.profileEmailText,
+                            !selectedDevice.email && { color: '#6E6E73' },
+                          ]}
+                          selectable
+                        >
+                          {selectedDevice.email || 'No email linked'}
+                        </Text>
+                      </View>
+
+                      <View style={styles.profileBadgesRow}>
+                        <View style={styles.modalMetaChip}>
+                          <Text style={styles.modalMetaChipText}>
+                            {(selectedDevice.platform || 'android').toUpperCase()}
+                          </Text>
+                        </View>
+                        {selectedDevice.os_version ? (
                           <View style={styles.modalMetaChip}>
                             <Text style={styles.modalMetaChipText}>
-                              App v{selectedDevice.app_version || '1.0.0'}
+                              OS {selectedDevice.os_version}
                             </Text>
                           </View>
+                        ) : null}
+                        <View style={styles.modalMetaChip}>
+                          <Text style={styles.modalMetaChipText}>
+                            v{selectedDevice.app_version || '1.0.0'}
+                          </Text>
                         </View>
                       </View>
                     </View>
                   </LinearGradient>
 
-                  {/* Full Info Rows Card (no truncation) */}
-                  <View style={styles.modalInfoCard}>
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="hardware-chip-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Device ID</Text>
+                  {/* 3-Column Quick Stats Bento Row */}
+                  <View style={styles.profileStatsRow}>
+                    <View style={styles.profileStatCard}>
+                      <View style={[styles.profileStatIconBox, { backgroundColor: 'rgba(10, 132, 255, 0.14)' }]}>
+                        <Ionicons name="pulse-outline" size={16} color="#0A84FF" />
                       </View>
-                      <Text style={styles.modalInfoValue} selectable>{selectedDevice.device_id}</Text>
+                      <Text style={styles.profileStatValue}>{selectedDevice.open_count ?? 1}</Text>
+                      <Text style={styles.profileStatLabel}>Total Opens</Text>
                     </View>
 
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="time-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Last Used</Text>
+                    <View style={styles.profileStatCard}>
+                      <View style={[styles.profileStatIconBox, { backgroundColor: 'rgba(191, 90, 242, 0.14)' }]}>
+                        <Ionicons name="time-outline" size={16} color="#BF5AF2" />
                       </View>
-                      <Text style={styles.modalInfoValue}>
-                        {formatDateTime(selectedDevice.last_opened_at)} ({formatRelativeTime(selectedDevice.last_opened_at)})
+                      <Text style={styles.profileStatValue} numberOfLines={1}>
+                        {formatRelativeTime(selectedDevice.last_opened_at)}
                       </Text>
+                      <Text style={styles.profileStatLabel}>Last Active</Text>
                     </View>
 
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="calendar-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>First Opened</Text>
+                    <View style={styles.profileStatCard}>
+                      <View style={[styles.profileStatIconBox, { backgroundColor: `${mode.color}20` }]}>
+                        <Ionicons name={mode.icon} size={16} color={mode.color} />
                       </View>
-                      <Text style={styles.modalInfoValue}>{formatDateTime(selectedDevice.first_opened_at)}</Text>
-                    </View>
-
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="pulse-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Total Opens</Text>
-                      </View>
-                      <Text style={styles.modalInfoValue}>{selectedDevice.open_count ?? 1} opens</Text>
-                    </View>
-
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="play-circle-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Trial Started</Text>
-                      </View>
-                      <Text style={styles.modalInfoValue}>{formatDateTime(selectedDevice.trial_started_at)}</Text>
-                    </View>
-
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="hourglass-outline" size={15} color={isTrialEnded ? '#FF453A' : '#8E8E93'} />
-                        <Text style={styles.modalInfoLabel}>Trial Ends</Text>
-                      </View>
-                      <Text style={[styles.modalInfoValue, isTrialEnded && { color: '#FF453A' }]}>
-                        {formatDateTime(selectedDevice.trial_ends_at)}
+                      <Text style={[styles.profileStatValue, { color: mode.color }]} numberOfLines={1}>
+                        {mode.subLabel}
                       </Text>
+                      <Text style={styles.profileStatLabel}>Pass Status</Text>
                     </View>
+                  </View>
 
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="person-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Username</Text>
-                      </View>
-                      <Text style={[styles.modalInfoValue, !selectedDevice.username && { color: '#6E6E73' }]} selectable>
-                        {selectedDevice.username || 'null'}
-                      </Text>
+                  {/* Activity & Trial Timeline 2x2 Grid */}
+                  <View style={styles.profileSectionCard}>
+                    <View style={styles.profileSectionHeader}>
+                      <Ionicons name="calendar-clear-outline" size={14} color="#A1A1AA" />
+                      <Text style={styles.profileSectionTitle}>TIMELINE & TRIAL</Text>
                     </View>
-
-                    <View style={styles.modalInfoDivider} />
-
-                    <View style={styles.modalInfoRow}>
-                      <View style={styles.modalInfoLabelWrap}>
-                        <Ionicons name="mail-outline" size={15} color="#8E8E93" />
-                        <Text style={styles.modalInfoLabel}>Email</Text>
+                    <View style={styles.profileGrid}>
+                      <View style={styles.profileGridTile}>
+                        <View style={styles.profileGridTileTop}>
+                          <Ionicons name="sparkles-outline" size={13} color="#30D158" />
+                          <Text style={styles.profileGridLabel}>First Opened</Text>
+                        </View>
+                        <Text style={styles.profileGridValue}>
+                          {formatDateTime(selectedDevice.first_opened_at)}
+                        </Text>
                       </View>
-                      <Text style={[styles.modalInfoValue, !selectedDevice.email && { color: '#6E6E73' }]} selectable>
-                        {selectedDevice.email || 'null'}
+
+                      <View style={styles.profileGridTile}>
+                        <View style={styles.profileGridTileTop}>
+                          <Ionicons name="eye-outline" size={13} color="#0A84FF" />
+                          <Text style={styles.profileGridLabel}>Last Used</Text>
+                        </View>
+                        <Text style={styles.profileGridValue}>
+                          {formatDateTime(selectedDevice.last_opened_at)}
+                        </Text>
+                      </View>
+
+                      <View style={styles.profileGridTile}>
+                        <View style={styles.profileGridTileTop}>
+                          <Ionicons name="play-circle-outline" size={13} color="#FFB800" />
+                          <Text style={styles.profileGridLabel}>Trial Started</Text>
+                        </View>
+                        <Text style={styles.profileGridValue}>
+                          {formatDateTime(selectedDevice.trial_started_at)}
+                        </Text>
+                      </View>
+
+                      <View style={styles.profileGridTile}>
+                        <View style={styles.profileGridTileTop}>
+                          <Ionicons
+                            name="hourglass-outline"
+                            size={13}
+                            color={isTrialEnded ? '#FF453A' : '#A1A1AA'}
+                          />
+                          <Text style={styles.profileGridLabel}>Trial Ends</Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.profileGridValue,
+                            isTrialEnded && { color: '#FF453A' },
+                          ]}
+                        >
+                          {formatDateTime(selectedDevice.trial_ends_at)}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* Hardware ID Badge Card */}
+                  <View style={styles.profileSectionCard}>
+                    <View style={styles.profileSectionHeader}>
+                      <Ionicons name="hardware-chip-outline" size={14} color="#A1A1AA" />
+                      <Text style={styles.profileSectionTitle}>HARDWARE ID</Text>
+                    </View>
+                    <View style={styles.profileIdBox}>
+                      <Text style={styles.profileIdText} selectable>
+                        {selectedDevice.device_id}
                       </Text>
                     </View>
                   </View>
 
-                                    {/* Quick Admin Grant / Extend Trial */}
-                  {!selectedDevice.is_subscribed && (
-                    <View style={styles.quickGrantCard}>
-                      <View style={styles.adminPromoHeader}>
-                        <View style={styles.adminPromoTitleRow}>
-                          <Ionicons name="flash" size={15} color="#34D399" />
-                          <Text style={styles.adminPromoTitle}>Quick Admin Grant</Text>
-                        </View>
-                        <View style={[styles.adminBadge, { backgroundColor: 'rgba(52, 211, 153, 0.14)', borderColor: 'rgba(52, 211, 153, 0.4)' }]}>
-                          <Text style={[styles.adminBadgeText, { color: '#34D399' }]}>NO PROMO NEEDED</Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.adminPromoHint}>
-                        Extend free trial or grant a full pass directly for friends & testers.
-                      </Text>
-
-                      <View style={styles.quickGrantRow}>
-                        {[1, 3, 5].map((days) => (
-                          <TouchableOpacity
-                            key={days}
-                            style={styles.quickGrantChip}
-                            onPress={() => handleExtendTrial(selectedDevice, days)}
-                            disabled={isGrantingAccess}
-                            activeOpacity={0.75}
-                          >
-                            <Ionicons name="time-outline" size={13} color="#FFB800" />
-                            <Text style={styles.quickGrantChipText}>+{days}d Trial</Text>
-                          </TouchableOpacity>
-                        ))}
-
-                        <TouchableOpacity
-                          style={[
-                            styles.quickGrantChip,
-                            {
-                              backgroundColor: 'rgba(52, 211, 153, 0.16)',
-                              borderColor: 'rgba(52, 211, 153, 0.45)',
-                            },
-                          ]}
-                          onPress={() => handleManualGrant(selectedDevice, 30)}
-                          disabled={isGrantingAccess}
-                          activeOpacity={0.75}
-                        >
-                          {isGrantingAccess ? (
-                            <ActivityIndicator size="small" color="#34D399" />
-                          ) : (
-                            <>
-                              <Ionicons name="diamond-outline" size={13} color="#34D399" />
-                              <Text style={[styles.quickGrantChipText, { color: '#34D399' }]}>
-                                +30d Pass
-                              </Text>
-                            </>
-                          )}
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  )}
                   {/* Block / Unblock Device Action */}
                   <TouchableOpacity
                     style={[
@@ -1357,36 +1226,7 @@ export default function AdminSubscribersScreen() {
 }
 
 const styles = StyleSheet.create({
-  quickGrantCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    padding: 14,
-    marginBottom: 14,
-  },
-  quickGrantRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 4,
-  },
-  quickGrantChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 9,
-    borderRadius: 11,
-    backgroundColor: 'rgba(255, 184, 0, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 184, 0, 0.35)',
-  },
-  quickGrantChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFB800',
-  },
+
   wizardDeviceCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1910,6 +1750,189 @@ const styles = StyleSheet.create({
   modalScrollContent: {
     paddingHorizontal: 18,
     paddingBottom: 34,
+  },
+
+  profileHeroCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 12,
+  },
+  profileIdentityWrap: {
+    alignItems: 'center',
+    paddingTop: 4,
+    paddingBottom: 6,
+  },
+  profileAvatarOuter: {
+    position: 'relative',
+    marginBottom: 12,
+  },
+  profileAvatarRing: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    padding: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatarInner: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 36,
+    backgroundColor: '#131520',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  profileAvatarInitial: {
+    fontSize: 30,
+    fontWeight: '800',
+  },
+  profileStatusDot: {
+    position: 'absolute',
+    bottom: 3,
+    right: 3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    borderWidth: 3,
+    borderColor: '#131520',
+  },
+  profileDisplayName: {
+    color: '#FFFFFF',
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.4,
+    textAlign: 'center',
+  },
+  profileDeviceSubtitle: {
+    color: '#A1A1AA',
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 2,
+    textAlign: 'center',
+  },
+  profileEmailPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
+  },
+  profileEmailText: {
+    color: '#E4E4E7',
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  profileBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 12,
+  },
+  profileStatsRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  profileStatCard: {
+    flex: 1,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  profileStatIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  profileStatValue: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  profileStatLabel: {
+    color: '#8E8E93',
+    fontSize: 10.5,
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  profileSectionCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 14,
+    marginBottom: 12,
+  },
+  profileSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  profileSectionTitle: {
+    color: '#A1A1AA',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 0.7,
+  },
+  profileGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  profileGridTile: {
+    width: '48.5%',
+    backgroundColor: 'rgba(0, 0, 0, 0.24)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.06)',
+    padding: 10,
+  },
+  profileGridTileTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 4,
+  },
+  profileGridLabel: {
+    color: '#8E8E93',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  profileGridValue: {
+    color: '#F4F4F5',
+    fontSize: 12.5,
+    fontWeight: '700',
+    lineHeight: 17,
+  },
+  profileIdBox: {
+    backgroundColor: 'rgba(0, 0, 0, 0.28)',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  profileIdText: {
+    color: '#D4D4D8',
+    fontSize: 12.5,
+    fontWeight: '600',
+    letterSpacing: 0.3,
   },
   modalHeaderCard: {
     borderRadius: 18,

@@ -214,6 +214,7 @@ class SubscriptionService {
           apikey: cfg.anonKey,
           Authorization: `Bearer ${cfg.anonKey}`,
           Accept: 'application/json',
+          'Cache-Control': 'no-cache',
         },
       });
       if (res.ok) {
@@ -250,6 +251,75 @@ class SubscriptionService {
     }
 
     return this.remoteConfig;
+  }
+
+
+  /**
+   * Lightweight periodic check against Supabase `deviceDetails` to sync
+   * admin block/unblock, subscription status, and trial extensions within ~30s.
+   */
+  public async syncDeviceStatus(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+    await this.ensureInitialized();
+    const cfg = this.getSupabaseConfig();
+    if (!cfg || !this.state.deviceId) return;
+
+    try {
+      const endpoint = `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(
+        this.state.deviceId
+      )}&select=is_blocked,is_subscribed,trial_ends_at&limit=1`;
+      const res = await fetch(endpoint, {
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+          Accept: 'application/json',
+          'Cache-Control': 'no-cache',
+        },
+      });
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows) || !rows[0]) return;
+
+      const row = rows[0];
+      const remoteBlocked = Boolean(row.is_blocked);
+      const remoteSubscribed = Boolean(row.is_subscribed);
+      const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+      const nextTrialEnds =
+        !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+          ? remoteTrialEnds
+          : this.state.trialEndsAt;
+
+      const nowMs = Date.now();
+      const shouldActivate = remoteSubscribed && !this.isSubscribedActive();
+      const shouldDeactivate = !remoteSubscribed && this.state.status === 'active';
+
+      if (
+        remoteBlocked !== Boolean(this.state.isBlocked) ||
+        nextTrialEnds !== this.state.trialEndsAt ||
+        shouldActivate ||
+        shouldDeactivate
+      ) {
+        this.saveState({
+          ...this.state,
+          isBlocked: remoteBlocked,
+          trialEndsAt: nextTrialEnds,
+          ...(shouldActivate
+            ? {
+                status: 'active' as SubscriptionStatus,
+                subscribedAt: this.state.subscribedAt || nowMs,
+                expiresAt: this.state.expiresAt || nowMs + MONTHLY_DURATION_MS,
+              }
+            : shouldDeactivate
+            ? {
+                status: (nowMs < nextTrialEnds ? 'trial' : 'expired') as SubscriptionStatus,
+                expiresAt: undefined,
+              }
+            : {}),
+        });
+      }
+    } catch (e) {
+      console.warn('[SubscriptionService] syncDeviceStatus failed:', e);
+    }
   }
 
   /**
@@ -496,6 +566,11 @@ class SubscriptionService {
   public isTrialActive(): boolean {
     if (this.isSubscribedActive()) return false;
     return Date.now() < this.state.trialEndsAt;
+  }
+
+  public isBlocked(): boolean {
+    if (Platform.OS === 'ios') return false;
+    return Boolean(this.state.isBlocked);
   }
 
   public hasAccess(): boolean {

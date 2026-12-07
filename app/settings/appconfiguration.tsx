@@ -22,17 +22,12 @@ import BottomSpacing from '@/components/BottomSpacing';
 import { useTheme } from '@/contexts/ThemeContext';
 import { isHapticsSupported } from '@/utils/platform';
 import { subscriptionService } from '@/services/SubscriptionService';
-import {
-  PromoCodeManager,
-  PromoCodeRow,
-  getSupabaseConfig,
-} from '@/components/settings/PromoCodeManager';
+import { getSupabaseConfig } from '@/components/settings/PromoCodeManager';
 
 const TRIAL_DAY_OPTIONS = [1, 2, 3, 5] as const;
 
 export default function AppConfigurationScreen() {
   const { theme } = useTheme();
-  const [activeTab, setActiveTab] = useState<'config' | 'promos'>('config');
   const [loading, setLoading] = useState(false);
 
   // App Configuration state
@@ -46,10 +41,6 @@ export default function AppConfigurationScreen() {
   const [subscriptionCount, setSubscriptionCount] = useState<number>(0);
   const [isClearingData, setIsClearingData] = useState(false);
   const [clearMsg, setClearMsg] = useState<{ ok: boolean; text: string } | null>(null);
-
-  // Promo Codes state
-  const [promoCodes, setPromoCodes] = useState<PromoCodeRow[]>([]);
-  const [promoSearch, setPromoSearch] = useState('');
 
   const triggerHaptic = async (style = Haptics.ImpactFeedbackStyle.Light) => {
     if (await isHapticsSupported()) {
@@ -72,11 +63,8 @@ export default function AppConfigurationScreen() {
     };
 
     try {
-      const [configRes, promosRes, devRes, subRes] = await Promise.all([
+      const [configRes, devRes, subRes] = await Promise.all([
         fetch(`${cfg.url}/rest/v1/appConfigurationDetails?config_key=eq.default&limit=1&select=*`, {
-          headers,
-        }),
-        fetch(`${cfg.url}/rest/v1/promoCodeDetails?order=created_at.desc&limit=200`, {
           headers,
         }),
         fetch(`${cfg.url}/rest/v1/deviceDetails?select=device_id`, {
@@ -98,11 +86,6 @@ export default function AppConfigurationScreen() {
           setUpiId(String(row.upi_id ?? ''));
           setPayeeName(String(row.payee_name ?? 'S Vignesh'));
         }
-      }
-
-      if (promosRes.ok) {
-        const rows = await promosRes.json();
-        setPromoCodes(Array.isArray(rows) ? rows : []);
       }
 
       if (devRes.ok) {
@@ -282,68 +265,6 @@ export default function AppConfigurationScreen() {
             <RefreshControl refreshing={loading} onRefresh={fetchData} tintColor={theme.primary} />
           }
         >
-          {/* Tabs: Configuration & Promo Code Generation */}
-          <View style={styles.tabRow}>
-            <TouchableOpacity
-              style={[
-                styles.tabBtn,
-                activeTab === 'config' && {
-                  backgroundColor: theme.primary,
-                  borderColor: theme.primary,
-                },
-              ]}
-              onPress={() => {
-                triggerHaptic();
-                setActiveTab('config');
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="options-outline"
-                size={16}
-                color={activeTab === 'config' ? '#000000' : '#C7C7CC'}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  activeTab === 'config' && { color: '#000000', fontWeight: '800' },
-                ]}
-              >
-                Configuration
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[
-                styles.tabBtn,
-                activeTab === 'promos' && {
-                  backgroundColor: theme.primary,
-                  borderColor: theme.primary,
-                },
-              ]}
-              onPress={() => {
-                triggerHaptic();
-                setActiveTab('promos');
-              }}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="pricetag-outline"
-                size={16}
-                color={activeTab === 'promos' ? '#000000' : '#C7C7CC'}
-              />
-              <Text
-                style={[
-                  styles.tabBtnText,
-                  activeTab === 'promos' && { color: '#000000', fontWeight: '800' },
-                ]}
-              >
-                Promo Codes ({promoCodes.length})
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {activeTab === 'config' ? (
             <Animated.View entering={FadeInDown.duration(260)}>
               {/* Trial Duration Card */}
               <LinearGradient
@@ -579,34 +500,6 @@ export default function AppConfigurationScreen() {
                 </TouchableOpacity>
               </View>
             </Animated.View>
-          ) : (
-            <View>
-              <View style={styles.searchWrap}>
-                <Ionicons name="search-outline" size={17} color="#8E8E93" style={{ marginRight: 8 }} />
-                <TextInput
-                  style={styles.searchInput}
-                  placeholder="Search promo codes..."
-                  placeholderTextColor="#6E6E73"
-                  value={promoSearch}
-                  onChangeText={setPromoSearch}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
-                {promoSearch.length > 0 && (
-                  <TouchableOpacity onPress={() => setPromoSearch('')} hitSlop={8}>
-                    <Ionicons name="close-circle" size={18} color="#8E8E93" />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <PromoCodeManager
-                promoCodes={promoCodes}
-                searchQuery={promoSearch}
-                onRefresh={fetchData}
-                onPromoCodesChange={setPromoCodes}
-              />
-            </View>
-          )}
 
           <BottomSpacing space={60} />
         </ScrollView>

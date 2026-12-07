@@ -316,6 +316,14 @@ function RootLayoutNav() {
               }}
             />
             <Stack.Screen
+              name="settings/promocodes"
+              options={{
+                headerShown: false,
+                headerTransparent: true,
+                headerBackground: InvisibleHeaderBackground,
+              }}
+            />
+            <Stack.Screen
               name="settings/subscribers"
               options={{
                 headerShown: false,
