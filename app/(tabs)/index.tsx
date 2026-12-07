@@ -10,12 +10,15 @@ import {
   Platform,
   Modal,
   Pressable,
+  Image,
 } from 'react-native';
 import { StatusBar, Text } from '@/components/Themed';
 import PosterList from '@/components/PosterList';
 import BottomSpacing from '@/components/BottomSpacing';
 import PosterCarousel from '@/components/PosterCarousel';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { isHapticsSupported } from '@/utils/platform';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
@@ -35,6 +38,7 @@ import PaginatedCategoryView from '@/components/PaginatedCategoryView';
 import ManualDomainBrowserModal from '@/components/ManualDomainBrowserModal';
 import { addonService } from '@/services/AddonService';
 import { tmdbService } from '@/services/TmdbService';
+import { subscriptionService } from '@/services/SubscriptionService';
 
 interface FilterItem {
   key: Language;
@@ -57,6 +61,20 @@ const LANGUAGE_FILTERS: FilterItem[] = [
 
 export default function HomeScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [userProfile, setUserProfile] = useState<{ username?: string; email?: string }>(() => {
+    const s = subscriptionService.getState();
+    return { username: s.username, email: s.email };
+  });
+
+  useEffect(() => {
+    const syncProfile = () => {
+      const s = subscriptionService.getState();
+      setUserProfile({ username: s.username, email: s.email });
+    };
+    subscriptionService.ensureInitialized().then(syncProfile).catch(() => {});
+    return subscriptionService.subscribe(syncProfile);
+  }, []);
   const [language, setLanguage] = useState<Language>('tamil');
   const [activeCategory, setActiveCategory] = useState<{
     category: Category;
@@ -360,6 +378,30 @@ export default function HomeScreen() {
   const listHeader = useMemo(
     () => (
       <View>
+        {Boolean(userProfile.username) && (
+          <View
+            pointerEvents="none"
+            style={[styles.topUserHeader, { paddingTop: Math.max(insets.top, 12) + 4 }]}
+          >
+            <LinearGradient
+              pointerEvents="none"
+              colors={['rgba(8, 8, 10, 0.72)', 'rgba(8, 8, 10, 0.25)', 'transparent']}
+              style={StyleSheet.absoluteFill}
+            />
+            <Image
+              source={require('@/assets/images/user_avatar.jpg')}
+              style={styles.topUserAvatarImg}
+              resizeMode="cover"
+            />
+            <View style={styles.topUserHeaderLeft}>
+              <Text style={styles.topUserGreeting}>Hello</Text>
+              <Text style={styles.topUserNameBold} numberOfLines={1}>
+                {userProfile.username}
+              </Text>
+            </View>
+          </View>
+        )}
+
         <PosterCarousel
           filter={language}
           onItemPress={handleCarouselItemPress}
@@ -404,6 +446,8 @@ export default function HomeScreen() {
       recentLoading,
       addonSections.length,
       handleSeeAll,
+      userProfile.username,
+      insets.top,
     ]
   );
 
@@ -481,6 +525,50 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  topUserHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingBottom: 16,
+    backgroundColor: 'transparent',
+  },
+  topUserAvatarImg: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.25)',
+  },
+  topUserHeaderLeft: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  topUserGreeting: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: 'rgba(255, 255, 255, 0.72)',
+    lineHeight: 16,
+    textShadowColor: 'rgba(0, 0, 0, 0.7)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  topUserNameBold: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 24,
+    letterSpacing: -0.2,
+    textShadowColor: 'rgba(0, 0, 0, 0.8)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 5,
+  },
   filtersContainer: { paddingVertical: 6, paddingHorizontal: 5 },
   filterRow: { paddingHorizontal: 10, gap: 15 },
   filterButton: {

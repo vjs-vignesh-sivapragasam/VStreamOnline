@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Pressable,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
@@ -17,9 +18,11 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
+  Easing,
   FadeIn,
   FadeInDown,
   FadeInUp,
+  ZoomIn,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
@@ -27,14 +30,37 @@ import Animated, {
   withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import { Text, View, StatusBar } from '@/components/Themed';
-import BlurGradientBackground from '@/components/BlurGradientBackground';
+import { Text, StatusBar } from '@/components/Themed';
 import BottomSpacing from '@/components/BottomSpacing';
 import { useTheme } from '@/contexts/ThemeContext';
 import { isHapticsSupported } from '@/utils/platform';
 import { subscriptionService } from '@/services/SubscriptionService';
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PASS_PERKS: {
+  icon: keyof typeof Ionicons.glyphMap;
+  title: string;
+  desc: string;
+  color: string;
+}[] = [
+  {
+    icon: 'cloud-download-outline',
+    title: 'Unlimited Offline Downloads',
+    desc: 'Save movies, series & YouTube clips to watch anywhere',
+    color: '#34D399',
+  },
+  {
+    icon: 'sparkles-outline',
+    title: '4K Streaming & All Addons',
+    desc: 'Full access to Stremio addons, OpenSubtitles & HD streams',
+    color: '#FFB800',
+  },
+  {
+    icon: 'shield-checkmark-outline',
+    title: 'Instant Direct GPay UPI',
+    desc: 'Zero hidden fees — unlock immediately after payment',
+    color: '#38BDF8',
+  },
+];
 
 export default function SubscriptionScreen() {
   const { theme } = useTheme();
@@ -44,15 +70,13 @@ export default function SubscriptionScreen() {
   const [subState, setSubState] = useState(initialState);
   const [remoteCfg, setRemoteCfg] = useState(initialRemote);
 
-  const [username, setUsername] = useState(initialState.username || '');
-  const [email, setEmail] = useState(initialState.email || '');
   const [promoCode, setPromoCode] = useState(initialState.promoCode || '');
   const [discountAmount, setDiscountAmount] = useState(0);
   const [finalAmount, setFinalAmount] = useState(initialRemote.monthlyPriceInr);
   const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
 
-  const [focusedField, setFocusedField] = useState<'username' | 'email' | 'promo' | 'utr' | null>(null);
+  const [focusedField, setFocusedField] = useState<'promo' | 'utr' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [awaitingPaymentConfirm, setAwaitingPaymentConfirm] = useState(false);
@@ -60,23 +84,65 @@ export default function SubscriptionScreen() {
   const [isActivating, setIsActivating] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
-  // Animations
-  const badgePulse = useSharedValue(1);
+  // Wizard-style ambient & hero animations
+  const floatY = useSharedValue(0);
+  const pulseScale = useSharedValue(1);
+  const orbOneY = useSharedValue(0);
+  const orbTwoY = useSharedValue(0);
   const submitScale = useSharedValue(1);
 
   useEffect(() => {
-    badgePulse.value = withRepeat(
+    floatY.value = withRepeat(
       withSequence(
-        withTiming(1.08, { duration: 1200 }),
-        withTiming(1, { duration: 1200 })
+        withTiming(-8, { duration: 2200, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 2200, easing: Easing.inOut(Easing.sin) })
       ),
       -1,
       true
     );
-  }, [badgePulse]);
 
-  const badgePulseStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: badgePulse.value }],
+    pulseScale.value = withRepeat(
+      withSequence(
+        withTiming(1.09, { duration: 1800, easing: Easing.inOut(Easing.ease) }),
+        withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      true
+    );
+
+    orbOneY.value = withRepeat(
+      withSequence(
+        withTiming(18, { duration: 4200, easing: Easing.inOut(Easing.sin) }),
+        withTiming(-12, { duration: 4200, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      true
+    );
+
+    orbTwoY.value = withRepeat(
+      withSequence(
+        withTiming(-16, { duration: 3600, easing: Easing.inOut(Easing.sin) }),
+        withTiming(14, { duration: 3600, easing: Easing.inOut(Easing.sin) })
+      ),
+      -1,
+      true
+    );
+  }, [floatY, pulseScale, orbOneY, orbTwoY]);
+
+  const heroFloatStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: floatY.value }],
+  }));
+
+  const pulseRingStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulseScale.value }],
+  }));
+
+  const orbOneStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: orbOneY.value }],
+  }));
+
+  const orbTwoStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: orbTwoY.value }],
   }));
 
   const submitAnimStyle = useAnimatedStyle(() => ({
@@ -135,20 +201,14 @@ export default function SubscriptionScreen() {
     await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setFormError(null);
 
-    if (!username.trim()) {
-      setFormError('Username is required.');
-      return;
-    }
-    if (!email.trim() || !EMAIL_REGEX.test(email.trim())) {
-      setFormError('Please enter a valid Email ID.');
-      return;
-    }
+    const activeUsername = (subState.username || 'User').trim();
+    const activeEmail = (subState.email || '').trim();
 
     setIsSubmitting(true);
     try {
       await subscriptionService.createSubscriptionAttempt({
-        username: username.trim(),
-        email: email.trim(),
+        username: activeUsername,
+        email: activeEmail,
         promoCode: promoFeedback?.ok ? promoCode.trim().toUpperCase() : undefined,
         discountAmountInr: discountAmount,
         finalAmountInr: finalAmount,
@@ -160,7 +220,7 @@ export default function SubscriptionScreen() {
       }
 
       const amountStr = finalAmount.toFixed(2);
-      const note = `StreamPlay Monthly Subscription (${username.trim()})`;
+      const note = `Vplex Monthly Subscription (${activeUsername})`;
       const gpayUrl = `tez://upi/pay?pa=${remoteCfg.upiId}&pn=${encodeURIComponent(
         remoteCfg.payeeName
       )}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(note)}`;
@@ -188,15 +248,13 @@ export default function SubscriptionScreen() {
   const handleConfirmPayment = async () => {
     await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setFormError(null);
-    if (!username.trim() || !email.trim() || !EMAIL_REGEX.test(email.trim())) {
-      setFormError('Username and valid Email ID are required.');
-      return;
-    }
+    const activeUsername = (subState.username || 'User').trim();
+    const activeEmail = (subState.email || '').trim();
     setIsActivating(true);
     try {
       await subscriptionService.activateSubscription({
-        username: username.trim(),
-        email: email.trim(),
+        username: activeUsername,
+        email: activeEmail,
         transactionRef: transactionRef.trim() || undefined,
         promoCode: promoFeedback?.ok ? promoCode.trim().toUpperCase() : undefined,
         discountAmountInr: discountAmount,
@@ -211,13 +269,14 @@ export default function SubscriptionScreen() {
 
   const handleRestoreByEmail = async () => {
     await triggerHaptic();
-    if (!email.trim() || !EMAIL_REGEX.test(email.trim())) {
-      setFormError('Enter your registered Email ID to restore subscription.');
+    const activeEmail = (subState.email || '').trim();
+    if (!activeEmail) {
+      setFormError('No registered Email ID found on this device.');
       return;
     }
     setIsActivating(true);
     try {
-      const res = await subscriptionService.restoreByEmail(email.trim());
+      const res = await subscriptionService.restoreByEmail(activeEmail);
       if (res.found) {
         setFormError(null);
         showToast(res.message);
@@ -231,13 +290,29 @@ export default function SubscriptionScreen() {
 
   const isSubscribed = subscriptionService.isSubscribedActive();
   const isTrial = subscriptionService.isTrialActive();
-  const statusLabel = subscriptionService.getTrialRemainingLabel();
+  const statusLabel = subscriptionService.getSubscriptionRemainingLabel();
   const canGoBack = subscriptionService.hasAccess();
+  const accentColor = theme.primary || '#FFB800';
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <StatusBar />
-      <BlurGradientBackground />
+
+      {/* Wizard-style obsidian gradient & floating ambient glow orbs */}
+      <LinearGradient
+        colors={['#07070B', '#0D0E18', '#09090E']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.glowOrbOne, { backgroundColor: `${accentColor}22` }, orbOneStyle]}
+      />
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.glowOrbTwo, { backgroundColor: `${accentColor}16` }, orbTwoStyle]}
+      />
 
       {/* Top Bar */}
       <Animated.View entering={FadeInDown.duration(320)} style={styles.topBar}>
@@ -245,7 +320,7 @@ export default function SubscriptionScreen() {
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => router.back()}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
             hitSlop={8}
           >
             <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
@@ -253,8 +328,33 @@ export default function SubscriptionScreen() {
         ) : (
           <View style={styles.topBarSpacer} />
         )}
-        <Text style={styles.headerTitle}>StreamPlay Pass</Text>
-        <View style={styles.topBarSpacer} />
+        <Text style={styles.headerTitle}>Vplex Pass</Text>
+        <View
+          style={[
+            styles.statusPill,
+            {
+              backgroundColor: isSubscribed
+                ? 'rgba(52, 211, 153, 0.14)'
+                : isTrial
+                ? 'rgba(255, 184, 0, 0.14)'
+                : 'rgba(255, 69, 58, 0.16)',
+              borderColor: isSubscribed
+                ? 'rgba(52, 211, 153, 0.35)'
+                : isTrial
+                ? 'rgba(255, 184, 0, 0.35)'
+                : 'rgba(255, 69, 58, 0.35)',
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.statusPillText,
+              { color: isSubscribed ? '#34D399' : isTrial ? '#FFB800' : '#FF453A' },
+            ]}
+          >
+            {statusLabel}
+          </Text>
+        </View>
       </Animated.View>
 
       <KeyboardAvoidingView
@@ -266,95 +366,130 @@ export default function SubscriptionScreen() {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Animated Hero Plan Card */}
-          <Animated.View entering={FadeInDown.delay(60).springify().damping(16)}>
-            <LinearGradient
-              colors={[`${theme.primary}38`, '#161622', '#0B0B10']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={[styles.planCard, { borderColor: `${theme.primary}55` }]}
-            >
-              <View style={styles.planHeaderRow}>
-                <Animated.View
-                  style={[
-                    styles.planBadge,
-                    badgePulseStyle,
-                    { backgroundColor: `${theme.primary}25`, borderColor: theme.primary },
-                  ]}
+          {/* Animated Hero Icon Stage */}
+          <Animated.View entering={FadeInDown.delay(40).duration(340)} style={styles.heroWrap}>
+            <View style={styles.heroStage}>
+              <Animated.View
+                style={[
+                  styles.pulseOuterRing,
+                  { borderColor: `${accentColor}26` },
+                  pulseRingStyle,
+                ]}
+              />
+              <View
+                style={[
+                  styles.pulseInnerRing,
+                  {
+                    borderColor: `${accentColor}50`,
+                    backgroundColor: `${accentColor}12`,
+                  },
+                ]}
+              />
+              <Animated.View style={heroFloatStyle}>
+                <LinearGradient
+                  colors={[`${accentColor}38`, `${accentColor}14`]}
+                  style={[styles.heroIconGradient, { borderColor: `${accentColor}75` }]}
                 >
-                  <Ionicons name="diamond" size={13} color={theme.primary} />
-                  <Text style={[styles.planBadgeText, { color: theme.primary }]}>MONTHLY PASS</Text>
-                </Animated.View>
+                  <Ionicons
+                    name={isSubscribed ? 'checkmark-done' : 'diamond'}
+                    size={42}
+                    color={isSubscribed ? '#34D399' : accentColor}
+                  />
+                </LinearGradient>
+              </Animated.View>
+
+              <Animated.View
+                entering={ZoomIn.delay(140).duration(320)}
+                style={[styles.orbitBadge, { top: 6, right: 8, borderColor: 'rgba(255, 184, 0, 0.45)' }]}
+              >
+                <Ionicons name="sparkles" size={14} color="#FFB800" />
+              </Animated.View>
+              <Animated.View
+                entering={ZoomIn.delay(220).duration(320)}
+                style={[styles.orbitBadge, { bottom: 10, left: 6, borderColor: 'rgba(52, 211, 153, 0.45)' }]}
+              >
+                <Ionicons name="flash" size={14} color="#34D399" />
+              </Animated.View>
+              <Animated.View
+                entering={ZoomIn.delay(300).duration(320)}
+                style={[styles.orbitBadge, { top: 20, left: 2, borderColor: 'rgba(56, 189, 248, 0.45)' }]}
+              >
+                <Ionicons name="shield-checkmark" size={14} color="#38BDF8" />
+              </Animated.View>
+            </View>
+
+            <View
+              style={[
+                styles.pillBadge,
+                {
+                  backgroundColor: `${accentColor}18`,
+                  borderColor: `${accentColor}44`,
+                },
+              ]}
+            >
+              <Ionicons name="diamond" size={12} color={accentColor} />
+              <Text style={[styles.pillBadgeText, { color: accentColor }]}>MONTHLY PASS</Text>
+            </View>
+
+            <View style={styles.priceRow}>
+              <Text style={styles.priceCurrency}>₹</Text>
+              <Text style={styles.priceAmount}>{finalAmount}</Text>
+              <Text style={styles.pricePeriod}>/ month</Text>
+              {discountAmount > 0 && (
+                <View style={styles.discountChip}>
+                  <Text style={styles.strikePrice}>₹{remoteCfg.monthlyPriceInr}</Text>
+                  <Text style={styles.saveTag}>SAVE ₹{discountAmount}</Text>
+                </View>
+              )}
+            </View>
+
+            <Text style={styles.heroSubtitle}>
+              Unlock unlimited 4K streaming, Stremio addons, and offline downloads across your library.
+            </Text>
+          </Animated.View>
+
+          {/* Staggered Wizard Feature Cards */}
+          <View style={styles.featureList}>
+            {PASS_PERKS.map((perk, idx) => (
+              <Animated.View
+                key={perk.title}
+                entering={FadeInUp.delay(100 + idx * 80).duration(340)}
+                style={styles.featureCard}
+              >
                 <View
                   style={[
-                    styles.statusBadge,
+                    styles.featureIconWrap,
                     {
-                      backgroundColor: isSubscribed
-                        ? 'rgba(48, 209, 88, 0.16)'
-                        : isTrial
-                        ? 'rgba(255, 159, 10, 0.16)'
-                        : 'rgba(255, 69, 58, 0.16)',
+                      backgroundColor: `${perk.color}1C`,
+                      borderColor: `${perk.color}40`,
                     },
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.statusBadgeText,
-                      { color: isSubscribed ? '#30D158' : isTrial ? '#FF9F0A' : '#FF453A' },
-                    ]}
-                  >
-                    {statusLabel}
-                  </Text>
+                  <Ionicons name={perk.icon} size={19} color={perk.color} />
                 </View>
-              </View>
-
-              <View style={styles.priceRow}>
-                <Text style={styles.priceCurrency}>₹</Text>
-                <Text style={styles.priceAmount}>{finalAmount}</Text>
-                <Text style={styles.pricePeriod}>/ month</Text>
-                {discountAmount > 0 && (
-                  <View style={styles.discountChip}>
-                    <Text style={styles.strikePrice}>₹{remoteCfg.monthlyPriceInr}</Text>
-                    <Text style={styles.saveTag}>SAVE ₹{discountAmount}</Text>
-                  </View>
-                )}
-              </View>
-
-              <Text style={styles.planDesc}>
-                Unlimited 4K streaming, Stremio addons, and offline downloads across your library.
-              </Text>
-
-              <View style={styles.perksGrid}>
-                {[
-                  { icon: 'cloud-download-outline', text: 'Offline Downloads' },
-                  { icon: 'sparkles-outline', text: '4K & All Addons' },
-                  { icon: 'shield-checkmark-outline', text: 'Direct GPay UPI' },
-                  { icon: 'flash-outline', text: 'Instant Unlock' },
-                ].map((perk, idx) => (
-                  <Animated.View
-                    key={perk.text}
-                    entering={FadeIn.delay(140 + idx * 50)}
-                    style={styles.perkChip}
-                  >
-                    <Ionicons name={perk.icon as any} size={14} color={theme.primary} />
-                    <Text style={styles.perkChipText}>{perk.text}</Text>
-                  </Animated.View>
-                ))}
-              </View>
-            </LinearGradient>
-          </Animated.View>
+                <View style={styles.featureTextWrap}>
+                  <Text style={styles.featureTitle}>{perk.title}</Text>
+                  <Text style={styles.featureDesc}>{perk.desc}</Text>
+                </View>
+                <Ionicons name="checkmark-circle" size={18} color={`${perk.color}CC`} />
+              </Animated.View>
+            ))}
+          </View>
 
           {isSubscribed ? (
-            <Animated.View entering={FadeInUp.springify().damping(16)} style={styles.activeBox}>
+            <Animated.View entering={ZoomIn.duration(360)} style={styles.activeBox}>
               <View style={styles.activeIconCircle}>
-                <Ionicons name="checkmark-circle" size={46} color="#30D158" />
+                <Ionicons name="checkmark-circle" size={44} color="#34D399" />
               </View>
               <Text style={styles.activeTitle}>Subscription Active</Text>
-              <Text style={styles.activeSub}>
-                {subState.username} • {subState.email}
-              </Text>
+              {(subState.username || subState.email) && (
+                <Text style={styles.activeSub}>
+                  {[subState.username, subState.email].filter(Boolean).join(' • ')}
+                </Text>
+              )}
               {subState.expiresAt && (
                 <View style={styles.expiryPill}>
+                  <Ionicons name="calendar-outline" size={13} color="#34D399" />
                   <Text style={styles.activeExpiry}>
                     Valid until {new Date(subState.expiresAt).toLocaleDateString()}
                   </Text>
@@ -363,91 +498,34 @@ export default function SubscriptionScreen() {
             </Animated.View>
           ) : (
             <Animated.View
-              entering={FadeInDown.delay(140).springify().damping(16)}
+              entering={FadeInDown.delay(220).duration(340)}
               style={styles.formCard}
             >
-              <Text style={styles.sectionLabel}>Account Details (Mandatory)</Text>
+              <Text style={styles.sectionLabel}>SUBSCRIPTION PAYMENT</Text>
 
               <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Username <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrap,
-                    focusedField === 'username' && { borderColor: theme.primary, backgroundColor: 'rgba(255,255,255,0.08)' },
-                  ]}
-                >
-                  <Ionicons
-                    name="person-outline"
-                    size={18}
-                    color={focusedField === 'username' ? theme.primary : '#8E8E93'}
-                    style={styles.inputIcon}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Enter your username"
-                    placeholderTextColor="#6E6E73"
-                    value={username}
-                    onChangeText={setUsername}
-                    onFocus={() => setFocusedField('username')}
-                    onBlur={() => setFocusedField(null)}
-                    autoCapitalize="words"
-                  />
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>
-                  Email ID <Text style={styles.requiredStar}>*</Text>
-                </Text>
-                <View
-                  style={[
-                    styles.inputWrap,
-                    focusedField === 'email' && { borderColor: theme.primary, backgroundColor: 'rgba(255,255,255,0.08)' },
-                  ]}
-                >
-                  <Ionicons
-                    name="mail-outline"
-                    size={18}
-                    color={focusedField === 'email' ? theme.primary : '#8E8E93'}
-                    style={styles.inputIcon}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="you@example.com"
-                    placeholderTextColor="#6E6E73"
-                    value={email}
-                    onChangeText={setEmail}
-                    onFocus={() => setFocusedField('email')}
-                    onBlur={() => setFocusedField(null)}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Promo Code (Single-Use)</Text>
+                <Text style={styles.inputLabel}>PROMO CODE (SINGLE-USE)</Text>
                 <View style={styles.promoRow}>
                   <View
                     style={[
                       styles.inputWrap,
                       { flex: 1 },
-                      focusedField === 'promo' && { borderColor: theme.primary, backgroundColor: 'rgba(255,255,255,0.08)' },
+                      focusedField === 'promo' && {
+                        borderColor: accentColor,
+                        backgroundColor: 'rgba(255,255,255,0.08)',
+                      },
                     ]}
                   >
                     <Ionicons
                       name="pricetag-outline"
                       size={18}
-                      color={focusedField === 'promo' ? theme.primary : '#8E8E93'}
+                      color={focusedField === 'promo' ? accentColor : '#9CA3AF'}
                       style={styles.inputIcon}
                     />
                     <TextInput
                       style={styles.input}
                       placeholder="Enter promo code"
-                      placeholderTextColor="#6E6E73"
+                      placeholderTextColor="#6B7280"
                       value={promoCode}
                       onChangeText={setPromoCode}
                       onFocus={() => setFocusedField('promo')}
@@ -457,15 +535,18 @@ export default function SubscriptionScreen() {
                     />
                   </View>
                   <TouchableOpacity
-                    style={[styles.applyPromoBtn, { backgroundColor: theme.iconBg, borderColor: theme.primary }]}
+                    style={[
+                      styles.applyPromoBtn,
+                      { backgroundColor: `${accentColor}1E`, borderColor: `${accentColor}75` },
+                    ]}
                     onPress={handleApplyPromo}
                     disabled={isApplyingPromo}
                     activeOpacity={0.75}
                   >
                     {isApplyingPromo ? (
-                      <ActivityIndicator size="small" color={theme.primary} />
+                      <ActivityIndicator size="small" color={accentColor} />
                     ) : (
-                      <Text style={[styles.applyPromoText, { color: theme.primary }]}>Apply</Text>
+                      <Text style={[styles.applyPromoText, { color: accentColor }]}>Apply</Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -474,7 +555,7 @@ export default function SubscriptionScreen() {
                     entering={FadeIn.duration(200)}
                     style={[
                       styles.promoFeedback,
-                      { color: promoFeedback.ok ? '#30D158' : '#FF453A' },
+                      { color: promoFeedback.ok ? '#34D399' : '#FF453A' },
                     ]}
                   >
                     {promoFeedback.text}
@@ -490,8 +571,8 @@ export default function SubscriptionScreen() {
                 </View>
                 {discountAmount > 0 && (
                   <View style={styles.summaryRow}>
-                    <Text style={[styles.summaryLabel, { color: '#30D158' }]}>Promo Discount</Text>
-                    <Text style={[styles.summaryValue, { color: '#30D158' }]}>
+                    <Text style={[styles.summaryLabel, { color: '#34D399' }]}>Promo Discount</Text>
+                    <Text style={[styles.summaryValue, { color: '#34D399' }]}>
                       -₹{discountAmount.toFixed(2)}
                     </Text>
                   </View>
@@ -515,20 +596,20 @@ export default function SubscriptionScreen() {
                   </Text>
                 </View>
                 <TouchableOpacity style={styles.copyUpiBtn} onPress={handleCopyUpi} activeOpacity={0.75}>
-                  <Ionicons name="copy-outline" size={15} color="#FFFFFF" />
+                  <Ionicons name="copy-outline" size={14} color="#FFFFFF" />
                   <Text style={styles.copyUpiText}>Copy</Text>
                 </TouchableOpacity>
               </View>
 
               {formError && (
-                <Animated.Text entering={FadeIn.duration(180)} style={styles.errorText}>
-                  {formError}
-                </Animated.Text>
+                <Animated.View entering={FadeIn.duration(180)} style={styles.errorBanner}>
+                  <Ionicons name="alert-circle" size={16} color="#FF453A" />
+                  <Text style={styles.errorText}>{formError}</Text>
+                </Animated.View>
               )}
 
               <Animated.View style={submitAnimStyle}>
                 <Pressable
-                  style={[styles.submitBtn, { backgroundColor: theme.primary }]}
                   onPressIn={() => {
                     submitScale.value = withSpring(0.96, { damping: 15, stiffness: 300 });
                   }}
@@ -538,18 +619,25 @@ export default function SubscriptionScreen() {
                   onPress={handleSubmit}
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? (
-                    <ActivityIndicator size="small" color="#000000" />
-                  ) : (
-                    <>
-                      <Ionicons name="logo-google" size={18} color="#000000" />
-                      <Text style={styles.submitBtnText}>
-                        {finalAmount <= 0
-                          ? 'Activate Free Subscription'
-                          : `Submit & Pay ₹${finalAmount} via Google Pay`}
-                      </Text>
-                    </>
-                  )}
+                  <LinearGradient
+                    colors={[accentColor, '#FF8A00']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.submitBtn}
+                  >
+                    {isSubmitting ? (
+                      <ActivityIndicator size="small" color="#09090B" />
+                    ) : (
+                      <>
+                        <Ionicons name="logo-google" size={18} color="#09090B" />
+                        <Text style={styles.submitBtnText}>
+                          {finalAmount <= 0
+                            ? 'Activate Free Subscription'
+                            : `Pay ₹${finalAmount} via Google Pay`}
+                        </Text>
+                      </>
+                    )}
+                  </LinearGradient>
                 </Pressable>
               </Animated.View>
 
@@ -563,14 +651,14 @@ export default function SubscriptionScreen() {
                     style={[
                       styles.inputWrap,
                       { marginTop: 10 },
-                      focusedField === 'utr' && { borderColor: '#30D158' },
+                      focusedField === 'utr' && { borderColor: '#34D399' },
                     ]}
                   >
-                    <Ionicons name="receipt-outline" size={18} color="#8E8E93" style={styles.inputIcon} />
+                    <Ionicons name="receipt-outline" size={18} color="#9CA3AF" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
                       placeholder="UPI Transaction Ref / UTR"
-                      placeholderTextColor="#6E6E73"
+                      placeholderTextColor="#6B7280"
                       value={transactionRef}
                       onChangeText={setTransactionRef}
                       onFocus={() => setFocusedField('utr')}
@@ -585,7 +673,7 @@ export default function SubscriptionScreen() {
                     activeOpacity={0.85}
                   >
                     {isActivating ? (
-                      <ActivityIndicator size="small" color="#000000" />
+                      <ActivityIndicator size="small" color="#09090B" />
                     ) : (
                       <Text style={styles.confirmBtnText}>Verify & Activate Subscription</Text>
                     )}
@@ -599,6 +687,7 @@ export default function SubscriptionScreen() {
                 disabled={isActivating}
                 activeOpacity={0.7}
               >
+                <Ionicons name="refresh-outline" size={15} color="#9CA3AF" />
                 <Text style={styles.restoreBtnText}>Already subscribed? Restore using Email ID</Text>
               </TouchableOpacity>
             </Animated.View>
@@ -606,7 +695,7 @@ export default function SubscriptionScreen() {
 
           {toastMsg && (
             <Animated.View entering={FadeInUp.duration(220)} style={styles.toastBanner}>
-              <Ionicons name="checkmark-circle" size={18} color="#30D158" />
+              <Ionicons name="checkmark-circle" size={18} color="#34D399" />
               <Text style={styles.toastText}>{toastMsg}</Text>
             </Animated.View>
           )}
@@ -619,78 +708,127 @@ export default function SubscriptionScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: {
+    flex: 1,
+    backgroundColor: '#07070B',
+  },
+  glowOrbOne: {
+    position: 'absolute',
+    top: -60,
+    right: -70,
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+  },
+  glowOrbTwo: {
+    position: 'absolute',
+    bottom: 60,
+    left: -90,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+  },
   topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   topBarSpacer: { width: 36, height: 36 },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '800',
     color: '#FFFFFF',
-    letterSpacing: 0.2,
+    letterSpacing: 0.3,
+  },
+  statusPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  statusPillText: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 4,
   },
-  planCard: {
-    borderRadius: 22,
-    borderWidth: 1,
-    padding: 18,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    elevation: 6,
-  },
-  planHeaderRow: {
-    flexDirection: 'row',
+  heroWrap: {
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
+    marginBottom: 18,
   },
-  planBadge: {
+  heroStage: {
+    width: 140,
+    height: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  pulseOuterRing: {
+    position: 'absolute',
+    width: 126,
+    height: 126,
+    borderRadius: 63,
+    borderWidth: 1.5,
+  },
+  pulseInnerRing: {
+    position: 'absolute',
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 1,
+  },
+  heroIconGradient: {
+    width: 78,
+    height: 78,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orbitBadge: {
+    position: 'absolute',
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: '#12131E',
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pillBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 10,
+    borderRadius: 20,
     borderWidth: 1,
+    marginBottom: 8,
   },
-  planBadgeText: {
+  pillBadgeText: {
     fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.7,
-  },
-  statusBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    letterSpacing: 1,
   },
   priceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    marginBottom: 8,
-    flexWrap: 'wrap',
+    justifyContent: 'center',
+    marginBottom: 6,
   },
   priceCurrency: {
     fontSize: 22,
@@ -699,13 +837,14 @@ const styles = StyleSheet.create({
     marginRight: 2,
   },
   priceAmount: {
-    fontSize: 42,
+    fontSize: 40,
     fontWeight: '900',
     color: '#FFFFFF',
+    letterSpacing: -1,
   },
   pricePeriod: {
     fontSize: 14,
-    color: '#8E8E93',
+    color: '#9CA3AF',
     marginLeft: 6,
     fontWeight: '600',
   },
@@ -713,313 +852,348 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginLeft: 12,
+    marginLeft: 10,
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 10,
   },
   strikePrice: {
-    fontSize: 15,
-    color: '#8E8E93',
+    fontSize: 12,
+    color: '#9CA3AF',
     textDecorationLine: 'line-through',
   },
   saveTag: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#30D158',
-    backgroundColor: 'rgba(48, 209, 88, 0.16)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
+    color: '#34D399',
   },
-  planDesc: {
-    fontSize: 13,
-    color: '#C7C7CC',
+  heroSubtitle: {
+    fontSize: 13.5,
+    color: '#9CA3AF',
+    textAlign: 'center',
     lineHeight: 19,
-    marginBottom: 14,
+    paddingHorizontal: 12,
   },
-  perksGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  featureList: {
+    gap: 9,
+    marginBottom: 16,
   },
-  perkChip: {
+  featureCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    gap: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
+    borderColor: 'rgba(255, 255, 255, 0.09)',
+    borderRadius: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
   },
-  perkChipText: {
-    fontSize: 12,
-    color: '#E5E5EA',
-    fontWeight: '600',
-  },
-  formCard: {
-    backgroundColor: '#13131A',
-    borderRadius: 22,
+  featureIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionLabel: {
-    fontSize: 15,
+  featureTextWrap: {
+    flex: 1,
+  },
+  featureTitle: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+    marginBottom: 1,
+  },
+  featureDesc: {
+    fontSize: 12,
+    color: '#9CA3AF',
+    lineHeight: 16,
+  },
+  formCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    padding: 18,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.9,
     marginBottom: 14,
   },
   inputGroup: {
     marginBottom: 14,
   },
   inputLabel: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: '#C7C7CC',
-    marginBottom: 6,
-  },
-  requiredStar: {
-    color: '#FF453A',
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#9CA3AF',
+    letterSpacing: 0.8,
+    marginBottom: 7,
   },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 13,
+    backgroundColor: 'rgba(10, 10, 16, 0.85)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    height: 46,
-    paddingHorizontal: 12,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    borderRadius: 14,
+    paddingHorizontal: 13,
+    height: 48,
   },
   inputIcon: {
-    marginRight: 8,
+    marginRight: 10,
   },
   input: {
     flex: 1,
     color: '#FFFFFF',
-    fontSize: 14,
-    paddingVertical: 0,
+    fontSize: 14.5,
+    fontWeight: '600',
   },
   promoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   applyPromoBtn: {
-    height: 46,
-    paddingHorizontal: 16,
-    borderRadius: 13,
+    height: 48,
+    paddingHorizontal: 18,
+    borderRadius: 14,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   applyPromoText: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
   },
   promoFeedback: {
-    fontSize: 12,
     marginTop: 6,
+    fontSize: 12.5,
     fontWeight: '600',
   },
   summaryBox: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: 'rgba(10, 10, 16, 0.72)',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.07)',
-    padding: 12,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 14,
     marginBottom: 14,
-    gap: 6,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    marginBottom: 6,
   },
   summaryLabel: {
-    fontSize: 12.5,
-    color: '#8E8E93',
-    fontWeight: '500',
+    fontSize: 13,
+    color: '#9CA3AF',
   },
   summaryValue: {
-    fontSize: 12.5,
-    color: '#E5E5EA',
+    fontSize: 13,
+    color: '#FFFFFF',
     fontWeight: '600',
   },
   summaryDivider: {
     height: 1,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginVertical: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    marginVertical: 8,
   },
   summaryTotalLabel: {
-    fontSize: 13.5,
+    fontSize: 14.5,
+    fontWeight: '800',
     color: '#FFFFFF',
-    fontWeight: '700',
   },
   summaryTotalValue: {
-    fontSize: 15,
+    fontSize: 15.5,
+    fontWeight: '900',
     color: '#FFFFFF',
-    fontWeight: '800',
   },
   upiBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderRadius: 13,
+    gap: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255, 255, 255, 0.09)',
     padding: 12,
     marginBottom: 14,
-    gap: 10,
   },
   gpayBadge: {
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#1A73E8',
     alignItems: 'center',
     justifyContent: 'center',
   },
   upiBoxLabel: {
     fontSize: 11,
-    color: '#8E8E93',
+    color: '#9CA3AF',
     fontWeight: '600',
   },
   upiBoxValue: {
-    fontSize: 13.5,
+    fontSize: 13,
     color: '#FFFFFF',
     fontWeight: '700',
-    marginTop: 2,
+    marginTop: 1,
   },
   copyUpiBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.1)',
     paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
   copyUpiText: {
-    fontSize: 12,
     color: '#FFFFFF',
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 12,
+    backgroundColor: 'rgba(255, 69, 58, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 69, 58, 0.35)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   errorText: {
-    color: '#FF453A',
+    flex: 1,
+    color: '#FCA5A5',
     fontSize: 12.5,
     fontWeight: '600',
-    marginBottom: 10,
   },
   submitBtn: {
+    height: 50,
+    borderRadius: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    height: 52,
-    borderRadius: 15,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
   },
   submitBtnText: {
+    color: '#09090B',
     fontSize: 15,
     fontWeight: '800',
-    color: '#000000',
+    letterSpacing: 0.2,
   },
   confirmBox: {
-    marginTop: 16,
-    padding: 14,
-    borderRadius: 15,
-    backgroundColor: 'rgba(48, 209, 88, 0.08)',
+    marginTop: 14,
+    backgroundColor: 'rgba(52, 211, 153, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(48, 209, 88, 0.35)',
+    borderColor: 'rgba(52, 211, 153, 0.28)',
+    borderRadius: 16,
+    padding: 14,
   },
   confirmTitle: {
-    fontSize: 14,
-    fontWeight: '700',
     color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   confirmSub: {
+    color: '#9CA3AF',
     fontSize: 12,
-    color: '#C7C7CC',
     marginTop: 4,
     lineHeight: 17,
   },
   confirmBtn: {
     marginTop: 12,
     height: 46,
-    borderRadius: 12,
-    backgroundColor: '#30D158',
+    borderRadius: 13,
+    backgroundColor: '#34D399',
     alignItems: 'center',
     justifyContent: 'center',
   },
   confirmBtnText: {
+    color: '#09090B',
     fontSize: 14,
     fontWeight: '800',
-    color: '#000000',
   },
   restoreBtn: {
     marginTop: 14,
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
   },
   restoreBtnText: {
+    color: '#9CA3AF',
     fontSize: 12.5,
-    color: '#8E8E93',
-    textDecorationLine: 'underline',
+    fontWeight: '600',
   },
   activeBox: {
-    backgroundColor: 'rgba(48, 209, 88, 0.08)',
-    borderRadius: 22,
+    backgroundColor: 'rgba(52, 211, 153, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(48, 209, 88, 0.35)',
+    borderColor: 'rgba(52, 211, 153, 0.3)',
+    borderRadius: 22,
     padding: 24,
     alignItems: 'center',
   },
   activeIconCircle: {
-    marginBottom: 4,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(52, 211, 153, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
   },
   activeTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '800',
     color: '#FFFFFF',
-    marginTop: 6,
   },
   activeSub: {
     fontSize: 13,
-    color: '#C7C7CC',
+    color: '#9CA3AF',
     marginTop: 4,
+    textAlign: 'center',
   },
   expiryPill: {
-    marginTop: 10,
-    backgroundColor: 'rgba(48, 209, 88, 0.16)',
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(52, 211, 153, 0.16)',
     paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
   },
   activeExpiry: {
-    fontSize: 12,
-    color: '#30D158',
+    fontSize: 13,
     fontWeight: '700',
+    color: '#34D399',
   },
   toastBanner: {
+    marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 14,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: '#1C1C22',
+    backgroundColor: 'rgba(52, 211, 153, 0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(48, 209, 88, 0.4)',
+    borderColor: 'rgba(52, 211, 153, 0.35)',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
   },
   toastText: {
     flex: 1,
     color: '#FFFFFF',
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '600',
   },
 });

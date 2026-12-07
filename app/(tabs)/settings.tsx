@@ -111,7 +111,7 @@ const SettingsScreen = () => {
 
   // Modals for Theme Selection & Storage Cleanup
   const [themeModalVisible, setThemeModalVisible] = useState(false);
-  const [subLabel, setSubLabel] = useState<string>(() => subscriptionService.getTrialRemainingLabel());
+  const [subLabel, setSubLabel] = useState<string>(() => subscriptionService.getSubscriptionRemainingLabel());
   const [storageModalVisible, setStorageModalVisible] = useState(false);
   const [dataStats, setDataStats] = useState<DataConsumptionStats | null>(null);
   const [notifEnabled, setNotifEnabled] = useState(false);
@@ -128,7 +128,7 @@ const SettingsScreen = () => {
   }, []);
 
   useEffect(() => {
-    const refreshLabel = () => setSubLabel(subscriptionService.getTrialRemainingLabel());
+    const refreshLabel = () => setSubLabel(subscriptionService.getSubscriptionRemainingLabel());
     refreshLabel();
     subscriptionService.syncRemoteConfig().then(refreshLabel).catch(() => {});
     const unsub = subscriptionService.subscribe(refreshLabel);

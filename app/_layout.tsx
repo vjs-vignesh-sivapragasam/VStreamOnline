@@ -13,6 +13,7 @@ import { BlurView } from 'expo-blur';
 import { ActionSheetProvider } from '@expo/react-native-action-sheet';
 import { PlayerSelectionModal } from '@/components/PlayerSelectionModal';
 import { SubscriptionPaywallModal } from '@/components/SubscriptionPaywallModal';
+import { RegistrationWizardModal } from '@/components/RegistrationWizardModal';
 import { startEmbeddedNodeServer } from '@/utils/StremioServerManager';
 import { YouTubePlayerProvider } from '@/contexts/YouTubePlayerContext';
 import { YouTubeWatchOverlay } from '@/components/youtube/YouTubeWatchOverlay';
@@ -135,6 +136,7 @@ export default function RootLayout() {
       <AppThemeProvider>
         <View style={{ flex: 1, backgroundColor: '#08080a' }}>
           <RootLayoutNav />
+          <RegistrationWizardModal ready={splashFinished} />
           {!splashFinished && (
             <SplashErrorBoundary onFallback={handleSplashFinish}>
               <VplexCinematicSplash

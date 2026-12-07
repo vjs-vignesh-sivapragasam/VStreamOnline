@@ -32,6 +32,7 @@ export interface LocalSubscriptionState {
   status: SubscriptionStatus;
   username?: string;
   email?: string;
+  deviceRegistered?: boolean;
   supabaseRowId?: string;
   promoCode?: string;
   baseAmountInr: number;
@@ -253,19 +254,11 @@ class SubscriptionService {
    * Android: On first launch, registers device in Supabase `deviceDetails` without username/email/subscription.
    * On every subsequent launch / reopen, updates `last_opened_at` and increments `open_count`.
    */
-  public async registerOrTouchDeviceLaunch(): Promise<void> {
-    if (Platform.OS !== 'android') return;
-
-    const nowMs = Date.now();
-    if (nowMs - this.lastDeviceTouchAt < 5000) return;
-    this.lastDeviceTouchAt = nowMs;
-
-    await this.ensureInitialized();
-    const cfg = this.getSupabaseConfig();
-    if (!cfg) return;
-
-    const deviceId = this.state.deviceId;
-    const nowIso = new Date(nowMs).toISOString();
+  private getAndroidDeviceMetadata(): {
+    osVersion: string;
+    deviceModel: string;
+    appVersion: string;
+  } {
     const androidConsts = (Platform.constants || {}) as Record<string, any>;
     const brand = String(androidConsts.Brand || androidConsts.Manufacturer || '').trim();
     const model = String(androidConsts.Model || '').trim();
@@ -295,6 +288,164 @@ class SubscriptionService {
       deviceModel = model || brand || Constants.deviceName || 'Android Device';
     }
     const appVersion = Constants.expoConfig?.version || '1.0.0';
+    return { osVersion, deviceModel, appVersion };
+  }
+
+  /**
+   * Returns whether first-time Android device registration has been completed.
+   */
+  public isDeviceRegistered(): boolean {
+    if (Platform.OS !== 'android') return true;
+    return Boolean(this.state.deviceRegistered || (this.state.username && this.state.email));
+  }
+
+  /**
+   * First-time Android device registration (no payment required).
+   * Saves username and email to Supabase `deviceDetails` and local state.
+   */
+  public async registerDeviceWithUser(
+    username: string,
+    email: string
+  ): Promise<{ ok: boolean; error?: string }> {
+    const cleanUsername = username.trim();
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanUsername || cleanUsername.length < 2) {
+      return { ok: false, error: 'Please enter a valid username (at least 2 characters).' };
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: 'Please enter a valid email address.' };
+    }
+
+    await this.ensureInitialized();
+    const cfg = this.getSupabaseConfig();
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const deviceId = this.state.deviceId;
+    const { osVersion, deviceModel, appVersion } = this.getAndroidDeviceMetadata();
+
+    if (cfg && Platform.OS === 'android') {
+      try {
+        const checkRes = await fetch(
+          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}&select=device_id,open_count`,
+          {
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${cfg.anonKey}`,
+              Accept: 'application/json',
+            },
+          }
+        );
+
+        if (!checkRes.ok) {
+          return { ok: false, error: `Server returned ${checkRes.status}. Please try again.` };
+        }
+
+        const existingRows = await checkRes.json();
+
+        if (Array.isArray(existingRows) && existingRows.length > 0) {
+          const patchRes = await fetch(
+            `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(deviceId)}`,
+            {
+              method: 'PATCH',
+              headers: {
+                apikey: cfg.anonKey,
+                Authorization: `Bearer ${cfg.anonKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                username: cleanUsername,
+                email: cleanEmail,
+                os_version: osVersion,
+                device_model: deviceModel,
+                app_version: appVersion,
+                last_opened_at: nowIso,
+              }),
+            }
+          );
+          if (!patchRes.ok) {
+            return { ok: false, error: `Registration failed (${patchRes.status}). Please try again.` };
+          }
+        } else {
+          const freshTrialStart = this.isSubscribedActive() ? this.state.trialStartedAt : nowMs;
+          const freshTrialEnd = this.isSubscribedActive()
+            ? this.state.trialEndsAt
+            : nowMs + this.remoteConfig.trialDurationMinutes * 60 * 1000;
+
+          if (!this.isSubscribedActive()) {
+            this.saveState({
+              ...this.state,
+              status: 'trial',
+              trialStartedAt: freshTrialStart,
+              trialEndsAt: freshTrialEnd,
+            });
+          }
+
+          const postRes = await fetch(`${cfg.url}/rest/v1/deviceDetails`, {
+            method: 'POST',
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${cfg.anonKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              device_id: deviceId,
+              platform: 'android',
+              os_version: osVersion,
+              device_model: deviceModel,
+              app_version: appVersion,
+              username: cleanUsername,
+              email: cleanEmail,
+              is_subscribed: false,
+              trial_started_at: new Date(freshTrialStart).toISOString(),
+              trial_ends_at: new Date(freshTrialEnd).toISOString(),
+              first_opened_at: nowIso,
+              last_opened_at: nowIso,
+              open_count: 1,
+            }),
+          });
+          if (!postRes.ok) {
+            return { ok: false, error: `Registration failed (${postRes.status}). Please try again.` };
+          }
+        }
+      } catch (e: any) {
+        console.warn('[SubscriptionService] registerDeviceWithUser failed:', e);
+        return {
+          ok: false,
+          error: 'Could not connect to server. Please check your internet connection and try again.',
+        };
+      }
+    }
+
+    const nextState: LocalSubscriptionState = {
+      ...this.state,
+      username: cleanUsername,
+      email: cleanEmail,
+      deviceRegistered: true,
+    };
+    this.saveState(nextState);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+
+    return { ok: true };
+  }
+
+  public async registerOrTouchDeviceLaunch(): Promise<void> {
+    if (Platform.OS !== 'android') return;
+
+    const nowMs = Date.now();
+    if (nowMs - this.lastDeviceTouchAt < 5000) return;
+    this.lastDeviceTouchAt = nowMs;
+
+    await this.ensureInitialized();
+    // Do not silently register the device before the user completes the registration wizard
+    if (!this.isDeviceRegistered()) return;
+
+    const cfg = this.getSupabaseConfig();
+    if (!cfg) return;
+
+    const deviceId = this.state.deviceId;
+    const nowIso = new Date(nowMs).toISOString();
+    const { osVersion, deviceModel, appVersion } = this.getAndroidDeviceMetadata();
 
     try {
       const checkRes = await fetch(
@@ -333,41 +484,15 @@ class SubscriptionService {
           }
         );
       } else {
-        // Device is not registered in Supabase yet: start fresh trial from now if not already subscribed
-        const freshTrialStart = this.isSubscribedActive() ? this.state.trialStartedAt : nowMs;
-        const freshTrialEnd = this.isSubscribedActive()
-          ? this.state.trialEndsAt
-          : nowMs + this.remoteConfig.trialDurationMinutes * 60 * 1000;
-
-        if (!this.isSubscribedActive()) {
-          this.saveState({
-            ...this.state,
-            status: 'trial',
-            trialStartedAt: freshTrialStart,
-            trialEndsAt: freshTrialEnd,
-          });
-        }
-
-        await fetch(`${cfg.url}/rest/v1/deviceDetails`, {
-          method: 'POST',
-          headers: {
-            apikey: cfg.anonKey,
-            Authorization: `Bearer ${cfg.anonKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            device_id: deviceId,
-            platform: 'android',
-            os_version: osVersion,
-            device_model: deviceModel,
-            app_version: appVersion,
-            trial_started_at: new Date(freshTrialStart).toISOString(),
-            trial_ends_at: new Date(freshTrialEnd).toISOString(),
-            first_opened_at: nowIso,
-            last_opened_at: nowIso,
-            open_count: 1,
-          }),
-        });
+        // Device row was cleared from Supabase: reset local registration so the wizard shows again
+        const resetState: LocalSubscriptionState = {
+          ...this.state,
+          deviceRegistered: false,
+          username: undefined,
+          email: undefined,
+        };
+        this.saveState(resetState);
+        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(resetState)).catch(() => {});
       }
     } catch (e) {
       console.warn('[SubscriptionService] registerOrTouchDeviceLaunch failed:', e);
@@ -473,6 +598,24 @@ class SubscriptionService {
 
   public getTrialRemainingMs(): number {
     return Math.max(0, this.state.trialEndsAt - Date.now());
+  }
+
+  private formatRemainingDuration(ms: number): string {
+    const totalMinutes = Math.ceil(ms / 60000);
+    const days = Math.floor(totalMinutes / (60 * 24));
+    const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
+    const mins = totalMinutes % 60;
+    return `${days}d ${hours}h ${mins}m`;
+  }
+
+  public getSubscriptionRemainingLabel(): string {
+    if (this.isSubscribedActive() && this.state.expiresAt) {
+      const ms = Math.max(0, this.state.expiresAt - Date.now());
+      return `${this.formatRemainingDuration(ms)} left`;
+    }
+    const trialMs = this.getTrialRemainingMs();
+    if (trialMs <= 0) return `Expired • ₹${this.remoteConfig.monthlyPriceInr}/mo`;
+    return `Trial: ${this.formatRemainingDuration(trialMs)} left`;
   }
 
   public getTrialRemainingLabel(): string {
