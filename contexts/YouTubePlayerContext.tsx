@@ -53,7 +53,45 @@ export interface YouTubePlayerContextType {
   setActiveShortIndex: (index: number) => void;
 }
 
+export interface YouTubePlayerActionsContextType {
+  playVideo: (video: ActiveYouTubeVideo) => Promise<void>;
+  playShort: (short: ActiveYouTubeVideo, feed?: ActiveYouTubeVideo[]) => void;
+  pauseVideo: () => void;
+  resumeVideo: () => void;
+  togglePlay: () => void;
+  minimize: () => void;
+  expand: () => void;
+  close: () => void;
+}
+
 const YouTubePlayerContext = createContext<YouTubePlayerContextType | null>(null);
+const YouTubePlayerActionsContext = createContext<YouTubePlayerActionsContextType | null>(null);
+
+// Always prefer muxed audio+video progressive streams so video never plays without audio
+function pickMuxedFormat(formats: YouTubeVideoDetails['formats'] | undefined, targetQuality: string) {
+  const progressiveList = (formats?.progressive || []).filter((f) => f.hasAudio !== false && (f.url || f.proxyUrl));
+  if (progressiveList.length === 0) return null;
+
+  if (targetQuality === 'Auto') {
+    return (
+      progressiveList.find((f) => f.quality && (f.quality.includes('720') || f.quality.includes('1080'))) ||
+      progressiveList.find((f) => f.quality && (f.quality.includes('480') || f.quality.includes('360'))) ||
+      progressiveList[0]
+    );
+  }
+
+  const cleanQuality = targetQuality.replace(/D/g, '') || '480';
+  const exact = progressiveList.find((f) => f.quality && f.quality.includes(cleanQuality));
+  if (exact) return exact;
+
+  const targetNum = parseInt(cleanQuality, 10) || 480;
+  const sorted = [...progressiveList].sort((a, b) => {
+    const numA = parseInt((a.quality.match(/d+/) || ['360'])[0], 10);
+    const numB = parseInt((b.quality.match(/d+/) || ['360'])[0], 10);
+    return Math.abs(numA - targetNum) - Math.abs(numB - targetNum);
+  });
+  return sorted[0];
+}
 
 export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [currentVideo, setCurrentVideo] = useState<ActiveYouTubeVideo | null>(null);
@@ -76,6 +114,7 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
   const activeVideoIdRef = useRef<string | null>(null);
   const fallbackCountRef = useRef<number>(0);
   const lastTrackTimeRef = useRef<number>(0);
+  const lastUiTimeRef = useRef<number>(0);
 
   const playVideo = useCallback(async (video: ActiveYouTubeVideo) => {
     console.log(`[YouTubePlayer] ▶️ playVideo requested for ID: "${video.id}", Title: "${video.title}"`);
@@ -120,25 +159,8 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
         setDuration(details.duration);
       }
 
-      // Default to progressive format (combines audio and video) closest to 480p
-      const cleanQuality = '480';
-      let chosenFormat = details.formats.progressive.find((f) => f.quality.includes(cleanQuality));
-
-      if (!chosenFormat && details.formats.progressive.length > 0) {
-        const sorted = [...details.formats.progressive].sort((a, b) => {
-          const numA = parseInt((a.quality.match(/\d+/) || ['360'])[0], 10);
-          const numB = parseInt((b.quality.match(/\d+/) || ['360'])[0], 10);
-          return Math.abs(numA - 480) - Math.abs(numB - 480);
-        });
-        chosenFormat = sorted[0];
-      }
-
-      if (!chosenFormat) {
-        chosenFormat =
-          details.formats.videoAdaptive.find((f) => f.quality.includes(cleanQuality) && f.container === 'mp4') ||
-          details.formats.videoAdaptive.find((f) => f.quality.includes(cleanQuality)) ||
-          details.formats.videoAdaptive[0];
-      }
+      // Always pick a muxed audio+video progressive stream (never silent videoAdaptive)
+      const chosenFormat = pickMuxedFormat(details.formats, '480');
 
       if (!chosenFormat) {
         const errMsg = 'No playable format returned from streaming engine';
@@ -167,26 +189,7 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
       return;
     }
 
-    const cleanQuality = currentQuality === 'Auto' ? '480' : currentQuality.replace(/\D/g, '') || '480';
-
-    let chosenFormat = videoDetails.formats.progressive.find((f) => f.quality.includes(cleanQuality));
-
-    if (!chosenFormat && videoDetails.formats.progressive.length > 0) {
-      const targetNum = parseInt(cleanQuality, 10) || 480;
-      const sorted = [...videoDetails.formats.progressive].sort((a, b) => {
-        const numA = parseInt((a.quality.match(/\d+/) || ['360'])[0], 10);
-        const numB = parseInt((b.quality.match(/\d+/) || ['360'])[0], 10);
-        return Math.abs(numA - targetNum) - Math.abs(numB - targetNum);
-      });
-      chosenFormat = sorted[0];
-    }
-
-    if (!chosenFormat) {
-      chosenFormat =
-        videoDetails.formats.videoAdaptive.find((f) => f.quality.includes(cleanQuality) && f.container === 'mp4') ||
-        videoDetails.formats.videoAdaptive.find((f) => f.quality.includes(cleanQuality)) ||
-        videoDetails.formats.videoAdaptive[0];
-    }
+    const chosenFormat = pickMuxedFormat(videoDetails.formats, currentQuality);
 
     if (!chosenFormat) return;
 
@@ -220,10 +223,7 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
         return;
       }
 
-      const chosenFormat =
-        videoDetails.formats.progressive[0] ||
-        videoDetails.formats.videoAdaptive.find((f) => f.container === 'mp4') ||
-        videoDetails.formats.videoAdaptive[0];
+      const chosenFormat = pickMuxedFormat(videoDetails.formats, currentQuality);
 
       if (!chosenFormat) {
         setPlaybackError(errorMsg);
@@ -352,44 +352,7 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
         const resumePosition = currentTime;
         console.log(`[YouTubePlayer] ⏱️ Preserving playback position: ${resumePosition}s`);
 
-        let chosenFormat: any = null;
-
-        const progressiveList = videoDetails.formats.progressive || [];
-        const adaptiveList = videoDetails.formats.videoAdaptive || [];
-
-        if (quality === 'Auto') {
-          // Priority to combined audio+video progressive streams
-          chosenFormat =
-            progressiveList.find((f) => f.quality && (f.quality.includes('720') || f.quality.includes('1080'))) ||
-            progressiveList.find((f) => f.quality && (f.quality.includes('480') || f.quality.includes('360'))) ||
-            progressiveList[0] ||
-            adaptiveList.find((f) => f.container === 'mp4') ||
-            adaptiveList[0];
-        } else {
-          const cleanQuality = quality.replace(/\D/g, ''); // e.g. "1080"
-
-          // 1. First look for combined progressive format matching quality
-          chosenFormat = progressiveList.find((f) => f.quality && f.quality.includes(cleanQuality));
-
-          // 2. If not found in progressive, check if any progressive format exists before falling back to adaptive without audio
-          if (!chosenFormat && progressiveList.length > 0) {
-            const targetNum = parseInt(cleanQuality, 10) || 480;
-            const sorted = [...progressiveList].sort((a, b) => {
-              const numA = parseInt((a.quality.match(/\d+/) || ['360'])[0], 10);
-              const numB = parseInt((b.quality.match(/\d+/) || ['360'])[0], 10);
-              return Math.abs(numA - targetNum) - Math.abs(numB - targetNum);
-            });
-            chosenFormat = sorted[0];
-          }
-
-          // 3. If no progressive format at all, look in videoAdaptive
-          if (!chosenFormat && adaptiveList.length > 0) {
-            chosenFormat =
-              adaptiveList.find((f) => f.quality && f.quality.includes(cleanQuality) && f.container === 'mp4') ||
-              adaptiveList.find((f) => f.quality && f.quality.includes(cleanQuality)) ||
-              adaptiveList[0];
-          }
-        }
+        const chosenFormat = pickMuxedFormat(videoDetails.formats, quality);
 
         if (!chosenFormat) {
           console.warn(`[YouTubePlayer] ⚠️ No format found specifically matching ${quality}`);
@@ -431,10 +394,16 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
     setSeekTarget(null);
   }, []);
 
-    const updateProgress = useCallback((cur: number, dur: number) => {
-    setCurrentTime(cur);
+  const updateProgress = useCallback((cur: number, dur: number) => {
+    if (cur > 0) {
+      setPlaybackError((prev) => (prev ? null : prev));
+    }
+    if (cur === 0 || Math.abs(cur - lastUiTimeRef.current) >= 0.8) {
+      lastUiTimeRef.current = cur;
+      setCurrentTime(cur);
+    }
     if (dur > 0) {
-      setDuration(dur);
+      setDuration((prev) => (Math.abs(prev - dur) >= 1 ? dur : prev));
     }
 
     // Track streaming data consumption incrementally (~every 4-5s)
@@ -447,50 +416,103 @@ export const YouTubePlayerProvider: React.FC<{ children: ReactNode }> = ({ child
     }
   }, [currentQuality]);
 
+  const actionsValue = useMemo<YouTubePlayerActionsContextType>(
+    () => ({
+      playVideo,
+      playShort,
+      pauseVideo,
+      resumeVideo,
+      togglePlay,
+      minimize,
+      expand,
+      close,
+    }),
+    [playVideo, playShort, pauseVideo, resumeVideo, togglePlay, minimize, expand, close]
+  );
+
+  const playerValue = useMemo<YouTubePlayerContextType>(
+    () => ({
+      currentVideo,
+      videoDetails,
+      streamUrl,
+      isPlaying,
+      isBuffering,
+      isMinimized,
+      currentTime,
+      duration,
+      seekTarget,
+      playbackError,
+      currentQuality,
+      playbackSpeed,
+      isLooping,
+      availableQualities,
+      setPlaybackSpeed,
+      setIsLooping,
+      changeQuality,
+      playVideo,
+      pauseVideo,
+      resumeVideo,
+      togglePlay,
+      minimize,
+      expand,
+      close,
+      seekTo,
+      clearSeekTarget,
+      updateProgress,
+      setIsBuffering,
+      setPlaybackError,
+      handlePlayerError,
+      retryStream,
+      isShortsVisible,
+      activeShortIndex,
+      shortsList,
+      playShort,
+      closeShorts,
+      setActiveShortIndex,
+    }),
+    [
+      currentVideo,
+      videoDetails,
+      streamUrl,
+      isPlaying,
+      isBuffering,
+      isMinimized,
+      currentTime,
+      duration,
+      seekTarget,
+      playbackError,
+      currentQuality,
+      playbackSpeed,
+      isLooping,
+      availableQualities,
+      setPlaybackSpeed,
+      changeQuality,
+      playVideo,
+      pauseVideo,
+      resumeVideo,
+      togglePlay,
+      minimize,
+      expand,
+      close,
+      seekTo,
+      clearSeekTarget,
+      updateProgress,
+      handlePlayerError,
+      retryStream,
+      isShortsVisible,
+      activeShortIndex,
+      shortsList,
+      playShort,
+      closeShorts,
+    ]
+  );
+
   return (
-    <YouTubePlayerContext.Provider
-      value={{
-        currentVideo,
-        videoDetails,
-        streamUrl,
-        isPlaying,
-        isBuffering,
-        isMinimized,
-        currentTime,
-        duration,
-        seekTarget,
-        playbackError,
-        currentQuality,
-        playbackSpeed,
-        isLooping,
-        availableQualities,
-        setPlaybackSpeed,
-        setIsLooping,
-        changeQuality,
-        playVideo,
-        pauseVideo,
-        resumeVideo,
-        togglePlay,
-        minimize,
-        expand,
-        close,
-        seekTo,
-        clearSeekTarget,
-        updateProgress,
-        setIsBuffering,
-        setPlaybackError,
-        handlePlayerError,
-        retryStream,
-        isShortsVisible,
-        activeShortIndex,
-        shortsList,
-        playShort,
-        closeShorts,
-        setActiveShortIndex,
-      }}
-    >
-      {children}
-    </YouTubePlayerContext.Provider>
+    <YouTubePlayerActionsContext.Provider value={actionsValue}>
+      <YouTubePlayerContext.Provider value={playerValue}>
+        {children}
+      </YouTubePlayerContext.Provider>
+    </YouTubePlayerActionsContext.Provider>
   );
 };
 
@@ -498,6 +520,14 @@ export function useYouTubePlayer(): YouTubePlayerContextType {
   const context = useContext(YouTubePlayerContext);
   if (!context) {
     throw new Error('useYouTubePlayer must be used within a YouTubePlayerProvider');
+  }
+  return context;
+}
+
+export function useYouTubePlayerActions(): YouTubePlayerActionsContextType {
+  const context = useContext(YouTubePlayerActionsContext);
+  if (!context) {
+    throw new Error('useYouTubePlayerActions must be used within a YouTubePlayerProvider');
   }
   return context;
 }

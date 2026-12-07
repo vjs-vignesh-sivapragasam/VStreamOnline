@@ -36,7 +36,7 @@ import { downloadService, DownloadItem } from '@/services/DownloadService';
 import { QualityPickerModal } from '@/components/youtube/QualityPickerModal';
 import { YouTubeAuthModal } from '@/components/youtube/YouTubeAuthModal';
 import { useTheme } from '@/hooks/useTheme';
-import { useYouTubePlayer } from '@/contexts/YouTubePlayerContext';
+import { useYouTubePlayerActions } from '@/contexts/YouTubePlayerContext';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import * as Clipboard from 'expo-clipboard';
@@ -288,7 +288,7 @@ export default function YouTubeScreen() {
   const { theme } = useTheme();
   const [authStatus, setAuthStatus] = useState<YouTubeAuthStatus>({ authenticated: false });
   const [isAuthModalVisible, setIsAuthModalVisible] = useState(false);
-  const { playVideo: playInYouTubeWatch } = useYouTubePlayer();
+  const { playVideo: playInYouTubeWatch } = useYouTubePlayerActions();
   const flatListRef = useRef<FlatList>(null);
 
   /**

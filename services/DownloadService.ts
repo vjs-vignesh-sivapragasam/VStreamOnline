@@ -1000,7 +1000,7 @@ class DownloadManager {
         this.activeTasks.delete(id);
         this.stopTracking(id);
 
-        if (fileResult && fileResult.exists) {
+        if (fileResult && fileResult.exists && (fileResult.size === undefined || fileResult.size > 0)) {
           item!.status = 'completed';
           item!.progress = 100;
           item!.statusDetail = 'Download complete';
@@ -1151,14 +1151,26 @@ class DownloadManager {
     }
 
     const isGoogleVideo = directUrl.includes('googlevideo.com');
-    const isIos = Platform.OS === 'ios' || directUrl.includes('c=IOS');
+    const getGoogleVideoHeaders = (urlStr: string): Record<string, string> => {
+      let clientParam = "";
+      try {
+        const m = urlStr.match(/[?&]c=([^&]+)/i);
+        if (m) clientParam = decodeURIComponent(m[1]).toUpperCase();
+      } catch {}
+      let ua = 'com.google.android.youtube/19.29.37 (Linux; U; Android 11)';
+      if (clientParam === 'IOS' || (!clientParam && Platform.OS === 'ios')) {
+        ua = 'com.google.ios.youtube/19.29.1 (iPhone14,3; U; CPU OS 17_5_1 like Mac OS X)';
+      } else if (clientParam === 'ANDROID_VR') {
+        ua = 'com.google.android.apps.youtube.vr.oculus/1.56.21 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+      } else if (clientParam === 'TVHTML5' || clientParam === 'TV') {
+        ua = 'Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version';
+      } else if (clientParam === 'WEB' || clientParam === 'MWEB') {
+        ua = 'Mozilla/5.0 (Linux; Android 11; Pixel 5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+      }
+      return { 'User-Agent': ua, Accept: '*/*' };
+    };
     const directHeaders: Record<string, string> | undefined = isGoogleVideo
-      ? {
-          'User-Agent': isIos
-            ? 'com.google.ios.youtube/19.29.1 (iPhone14,3; U; CPU OS 17_5_1 like Mac OS X)'
-            : 'com.google.android.youtube/19.29.37 (Linux; U; Android 11)',
-          'Accept': '*/*',
-        }
+      ? getGoogleVideoHeaders(directUrl)
       : undefined;
 
     // Fast-stream pickup optimization:
@@ -1170,7 +1182,7 @@ class DownloadManager {
 
     if (isGoogleVideo && !directUrl.includes('ratebypass=yes')) {
       try {
-        const isEngineUp = await youTubeService.pingEngine(600);
+        const isEngineUp = await youTubeService.pingEngine(1500);
         if (isEngineUp) {
           const base = youTubeService.getActiveBaseUrl();
           targetDownloadUrl = `${base}/yt/proxy-stream?url=${encodeURIComponent(directUrl)}`;
@@ -1260,7 +1272,7 @@ class DownloadManager {
             let fallbackHeaders = directHeaders;
 
             if (!isUsingProxy) {
-              const isEngineUp = await youTubeService.pingEngine(800);
+              const isEngineUp = await youTubeService.pingEngine(1500);
               if (isEngineUp) {
                 const base = youTubeService.getActiveBaseUrl();
                 fallbackUrl = `${base}/yt/proxy-stream?url=${encodeURIComponent(directUrl)}`;
@@ -1300,7 +1312,7 @@ class DownloadManager {
 
               this.activeTasks.set(id, retryTask);
               const retryResult = await retryTask.downloadAsync();
-              if (retryResult && retryResult.exists) {
+              if (retryResult && retryResult.exists && (retryResult.size === undefined || retryResult.size > 0)) {
                 item!.status = 'completed';
                 item!.progress = 100;
                 item!.statusDetail = 'Download complete';
@@ -1324,8 +1336,69 @@ class DownloadManager {
         this.activeTasks.delete(id);
         this.stopTracking(id);
 
+        // Last-resort fallback for YouTube items: try local engine /yt/download endpoint
+        if (id.startsWith('yt_') && !targetDownloadUrl.includes('/yt/download')) {
+          try {
+            const parts = id.split('_');
+            const ext = parts.pop() || 'mp4';
+            const itag = parts.pop() || '';
+            const ytId = parts.slice(1).join('_');
+            const isEngineUp = await youTubeService.pingEngine(1500);
+            if (isEngineUp && ytId) {
+              const base = youTubeService.getActiveBaseUrl();
+              const engineDlUrl = `${base}/yt/download?v=${encodeURIComponent(ytId)}&type=${ext === 'mp3' ? 'audio' : 'video'}&itag=${itag}`;
+              console.log('[DownloadService] Trying local engine /yt/download fallback:', engineDlUrl);
+              const engTracker = new DownloadSpeedTracker(item!.downloadedBytes);
+              const engTask = new DownloadTask(engineDlUrl, targetFile, {
+                sessionType: 'foreground',
+                onProgress: (progressData: DownloadProgress) => {
+                  if (item!.status !== 'downloading') return;
+                  const downloaded = progressData.bytesWritten;
+                  if (downloaded > item!.downloadedBytes) item!.downloadedBytes = downloaded;
+                  if (progressData.totalBytes > 0) item!.totalBytes = progressData.totalBytes;
+                  if (item!.totalBytes > 0) {
+                    const rawPct = Math.round((item!.downloadedBytes / item!.totalBytes) * 100);
+                    item!.progress = Math.max(0, Math.min(99, rawPct));
+                  }
+                  item!.statusDetail = `Downloading (${item!.progress}%)`;
+                  const { speedBps, shouldUpdateUI } = engTracker.update(downloaded);
+                  item!.speedBps = speedBps;
+                  item!.speedFormatted = this.formatSpeed(speedBps);
+                  const nowEng = Date.now();
+                  if (shouldUpdateUI || nowEng - lastNotifyTime >= 500 || item!.progress === 100) {
+                    lastNotifyTime = nowEng;
+                    this.notifyListeners();
+                    this.persistDownloadsThrottled();
+                  }
+                },
+              });
+              this.activeTasks.set(id, engTask);
+              const engResult = await engTask.downloadAsync();
+              if (engResult && engResult.exists && (engResult.size === undefined || engResult.size > 0)) {
+                item!.status = 'completed';
+                item!.progress = 100;
+                item!.statusDetail = 'Download complete';
+                item!.speedBps = 0;
+                item!.speedFormatted = '';
+                if (engResult.size) {
+                  item!.downloadedBytes = engResult.size;
+                  item!.totalBytes = engResult.size;
+                }
+                this.activeTasks.delete(id);
+                this.notifyListeners();
+                this.persistDownloadsImmediately();
+                return;
+              }
+            }
+          } catch (engErr) {
+            console.warn('[DownloadService] Engine /yt/download fallback failed:', engErr);
+          }
+        }
+
         if (item!.status !== 'paused') {
-          const msg = err?.message || 'Download error';
+          const rawMsg = err?.message || 'Download error';
+          const causedMatch = rawMsg.match(/Caused by:\s*(.+)/i);
+          const msg = causedMatch ? causedMatch[1].trim() : rawMsg.replace(/^Call to function .*?rejected\.?\s*/i, '').trim() || 'Download failed';
           const lower = msg.toLowerCase();
           const isInterrupted =
             lower.includes('network connection was lost') ||

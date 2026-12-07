@@ -638,7 +638,7 @@ class YouTubeService {
     for (const baseUrl of localCandidates.slice(0, 3)) {
       try {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3000);
+        const timer = setTimeout(() => controller.abort(), 1200);
         const res = await fetch(`${baseUrl}/yt/info?v=${encodeURIComponent(videoId)}`, {
           signal: controller.signal,
         }).finally(() => clearTimeout(timer));
@@ -756,18 +756,22 @@ class YouTubeService {
         const data = await res.json();
         if (!data || (!data.adaptiveFormats && !data.formatStreams)) continue;
 
-        const progressive: YouTubeFormatOption[] = (data.formatStreams || []).map((f: any) => ({
-          itag: f.itag ? parseInt(f.itag, 10) : 18,
-          quality: f.quality || f.resolution || '360p',
-          container: f.container || 'mp4',
-          mimeType: f.type || 'video/mp4',
-          url: f.url || '',
+        const progressive: YouTubeFormatOption[] = (data.formatStreams || []).map((f: any) => {
+          const itagNum = f.itag ? parseInt(f.itag, 10) : 18;
+          return {
+            itag: itagNum,
+            quality: f.quality || f.resolution || '360p',
+            container: f.container || 'mp4',
+            mimeType: f.type || 'video/mp4',
+            url: f.url || '',
+            proxyUrl: `${inst}/latest_version?id=${encodeURIComponent(videoId)}&itag=${itagNum}&local=true`,
           contentLength: f.clen ? parseInt(f.clen, 10) : undefined,
           sizeFormatted: formatBytes(f.clen ? parseInt(f.clen, 10) : undefined),
           hasAudio: true,
           hasVideo: true,
-          type: 'video' as const,
-        }));
+            type: 'video' as const,
+          };
+        });
 
         const videoAdaptive: YouTubeFormatOption[] = (data.adaptiveFormats || [])
           .filter((f: any) => (f.type || '').startsWith('video/'))
@@ -1022,39 +1026,57 @@ class YouTubeService {
     const cleanQ = format.quality ? format.quality.replace(/\D/g, '') : '';
     const targetItag = format.itag;
 
-    // 2.1 Direct URL if the format object already contains one
-    if (format.url && format.url.startsWith('http')) {
-      console.log(`[YouTubeService] 🎯 Using direct URL for selected format (${format.quality}, itag ${format.itag})`);
+    // 2.1 If adaptive (video-only), prefer local engine muxed /yt/download first
+    if (format.hasAudio === false) {
+      try {
+        const isEngineUp = await this.pingEngine(1500);
+        if (isEngineUp) {
+          const base = this.getActiveBaseUrl();
+          const downloadUrl = `${base}/yt/download?v=${encodeURIComponent(videoId)}&type=video&itag=${format.itag || ''}&quality=${encodeURIComponent(format.quality || '')}`;
+          console.log(`[YouTubeService] ?? Routing adaptive ${format.quality} download through engine for muxed audio: ${downloadUrl}`);
+          return downloadUrl;
+        }
+      } catch {}
+    }
+
+    // 2.2 Direct URL if the format already contains a muxed audio+video URL
+    if (format.url && format.url.startsWith('http') && format.hasAudio !== false) {
+      console.log(`[YouTubeService] ?? Using direct muxed URL for selected format (${format.quality}, itag ${format.itag})`);
       return format.url;
     }
 
-    // 2.2 Search videoDetails for the requested format by itag or quality
+    // 2.3 Search videoDetails for a muxed progressive format matching itag or quality
     try {
       const details = await this.getVideoDetails(videoId);
-      const allFormats = [
-        ...(details.formats?.progressive || []),
-        ...(details.formats?.videoAdaptive || []),
-      ];
+      const progFormats = (details.formats?.progressive || []).filter((f) => f.url && f.url.startsWith('http'));
 
-      // Exact itag match
       if (targetItag) {
-        const itagMatch = allFormats.find((f) => f.itag === targetItag && f.url && f.url.startsWith('http'));
+        const itagMatch = progFormats.find((f) => f.itag === targetItag);
         if (itagMatch?.url) {
-          console.log(`[YouTubeService] 🎯 Found exact itag ${targetItag} match (${itagMatch.quality}) for download`);
+          console.log(`[YouTubeService] ?? Found muxed itag ${targetItag} match (${itagMatch.quality}) for download`);
           return itagMatch.url;
         }
       }
 
-      // Resolution match (e.g. 1080, 720, 480, 360, 240, 144)
       if (cleanQ) {
-        const qualityMatch =
-          (details.formats?.progressive || []).find((f) => f.quality.includes(cleanQ) && f.url && f.url.startsWith('http')) ||
-          (details.formats?.videoAdaptive || []).find((f) => f.quality.includes(cleanQ) && f.url && f.url.startsWith('http')) ||
-          allFormats.find((f) => f.quality.includes(cleanQ) && f.url && f.url.startsWith('http'));
-
+        const qualityMatch = progFormats.find((f) => f.quality.includes(cleanQ));
         if (qualityMatch?.url) {
-          console.log(`[YouTubeService] 🎯 Found quality match for ${cleanQ}p (${qualityMatch.quality}, itag ${qualityMatch.itag}) for download`);
+          console.log(`[YouTubeService] ?? Found muxed quality match for ${cleanQ}p (${qualityMatch.quality}, itag ${qualityMatch.itag}) for download`);
           return qualityMatch.url;
+        }
+      }
+
+      // Fallback to closest available muxed progressive stream before any adaptive/engine fallback
+      if (progFormats.length > 0) {
+        const targetNum = parseInt(cleanQ || '720', 10) || 720;
+        const sorted = [...progFormats].sort((a, b) => {
+          const numA = parseInt((a.quality.match(/\d+/) || ['360'])[0], 10);
+          const numB = parseInt((b.quality.match(/\d+/) || ['360'])[0], 10);
+          return Math.abs(numA - targetNum) - Math.abs(numB - targetNum);
+        });
+        if (sorted[0]?.url) {
+          console.log(`[YouTubeService] ?? Falling back to closest muxed progressive format (${sorted[0].quality}) for download`);
+          return sorted[0].url;
         }
       }
     } catch (err) {

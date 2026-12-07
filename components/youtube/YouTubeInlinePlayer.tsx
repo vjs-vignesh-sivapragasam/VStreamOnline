@@ -2704,7 +2704,7 @@ export const YouTubeInlinePlayer: React.FC<YouTubeInlinePlayerProps> = ({
       />
 
       {/* On-Screen Error Overlay (if streamUrl set but playback failed) */}
-      {playbackError && streamUrl ? (
+      {playbackError && streamUrl && !isWebActive ? (
         <View style={[StyleSheet.absoluteFill, styles.errorOverlay]} pointerEvents="box-none">
           <Ionicons name="alert-circle-outline" size={40} color="#ff4444" />
           <Text style={styles.errorTitle}>Playback Error</Text>
