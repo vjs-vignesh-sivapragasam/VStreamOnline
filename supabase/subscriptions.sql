@@ -55,10 +55,12 @@ create trigger trg_appConfigurationDetails_updated_at
 before update on public."appConfigurationDetails"
 for each row execute function public.set_row_updated_at();
 
--- 2. promoCodeDetails (single-use promo codes across all devices)
+-- 2. promoCodeDetails (single-use promo codes across all devices: reduce amount OR extend trial days)
 create table if not exists public."promoCodeDetails" (
   id uuid primary key default gen_random_uuid(),
   code text not null unique,
+  promo_type text not null default 'amount' check (promo_type in ('amount', 'days')),
+  promo_value numeric(10, 2) not null default 0 check (promo_value >= 0),
   discount_percent integer not null default 0 check (discount_percent >= 0 and discount_percent <= 100),
   discount_amount_inr numeric(10, 2) not null default 0 check (discount_amount_inr >= 0),
   max_uses integer not null default 1,
@@ -72,20 +74,27 @@ create table if not exists public."promoCodeDetails" (
   updated_at timestamptz not null default now()
 );
 
-insert into public."promoCodeDetails" (code, discount_percent, discount_amount_inr, max_uses, active)
+-- Safe migrations if promoCodeDetails already exists
+alter table public."promoCodeDetails"
+  add column if not exists promo_type text not null default 'amount' check (promo_type in ('amount', 'days'));
+alter table public."promoCodeDetails"
+  add column if not exists promo_value numeric(10, 2) not null default 0 check (promo_value >= 0);
+
+insert into public."promoCodeDetails" (code, promo_type, promo_value, discount_percent, discount_amount_inr, max_uses, active)
 values
-  ('WELCOME5', 0, 5.00, 1, true),
-  ('MOVIE5', 0, 5.00, 1, true),
-  ('BINGE8', 0, 8.00, 1, true),
-  ('STREAM10', 0, 10.00, 1, true),
-  ('LAUNCH10', 0, 10.00, 1, true),
-  ('FESTIVE12', 0, 12.00, 1, true),
-  ('VIP15', 0, 15.00, 1, true),
-  ('CINE50', 50, 0, 1, true),
-  ('GOLD50', 50, 0, 1, true),
-  ('FIRST19', 100, 0, 1, true),
-  ('FREE100', 100, 0, 1, true),
-  ('TRYFREE', 100, 0, 1, true)
+  ('USE5DAYS', 'days', 5, 0, 0, 1, true),
+  ('WELCOME5', 'amount', 5.00, 0, 5.00, 1, true),
+  ('MOVIE5', 'amount', 5.00, 0, 5.00, 1, true),
+  ('BINGE8', 'amount', 8.00, 0, 8.00, 1, true),
+  ('STREAM10', 'amount', 10.00, 0, 10.00, 1, true),
+  ('LAUNCH10', 'amount', 10.00, 0, 10.00, 1, true),
+  ('FESTIVE12', 'amount', 12.00, 0, 12.00, 1, true),
+  ('VIP15', 'amount', 15.00, 0, 15.00, 1, true),
+  ('CINE50', 'amount', 0, 50, 0, 1, true),
+  ('GOLD50', 'amount', 0, 50, 0, 1, true),
+  ('FIRST19', 'amount', 0, 100, 0, 1, true),
+  ('FREE100', 'amount', 0, 100, 0, 1, true),
+  ('TRYFREE', 'amount', 0, 100, 0, 1, true)
 on conflict (code) do nothing;
 
 drop trigger if exists trg_promoCodeDetails_updated_at on public."promoCodeDetails";

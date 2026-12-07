@@ -35,6 +35,7 @@ export interface LocalSubscriptionState {
   deviceRegistered?: boolean;
   supabaseRowId?: string;
   promoCode?: string;
+  promoBonusTrialMs?: number;
   baseAmountInr: number;
   discountAmountInr: number;
   finalAmountInr: number;
@@ -43,27 +44,36 @@ export interface LocalSubscriptionState {
   expiresAt?: number;
 }
 
+export type PromoType = 'amount' | 'days';
+
 export interface PromoCodeValidation {
   valid: boolean;
   code: string;
+  promoType: PromoType;
+  promoValue: number;
+  extendDays: number;
   discountAmountInr: number;
   finalAmountInr: number;
   message: string;
 }
 
-const FALLBACK_PROMOS: Record<string, { discountPercent: number; discountAmountInr: number }> = {
-  WELCOME5: { discountPercent: 0, discountAmountInr: 5 },
-  MOVIE5: { discountPercent: 0, discountAmountInr: 5 },
-  BINGE8: { discountPercent: 0, discountAmountInr: 8 },
-  STREAM10: { discountPercent: 0, discountAmountInr: 10 },
-  LAUNCH10: { discountPercent: 0, discountAmountInr: 10 },
-  FESTIVE12: { discountPercent: 0, discountAmountInr: 12 },
-  VIP15: { discountPercent: 0, discountAmountInr: 15 },
-  CINE50: { discountPercent: 50, discountAmountInr: 0 },
-  GOLD50: { discountPercent: 50, discountAmountInr: 0 },
-  FIRST19: { discountPercent: 100, discountAmountInr: 0 },
-  FREE100: { discountPercent: 100, discountAmountInr: 0 },
-  TRYFREE: { discountPercent: 100, discountAmountInr: 0 },
+const FALLBACK_PROMOS: Record<
+  string,
+  { promoType: PromoType; promoValue: number; discountPercent: number; discountAmountInr: number }
+> = {
+  USE5DAYS: { promoType: 'days', promoValue: 5, discountPercent: 0, discountAmountInr: 0 },
+  WELCOME5: { promoType: 'amount', promoValue: 5, discountPercent: 0, discountAmountInr: 5 },
+  MOVIE5: { promoType: 'amount', promoValue: 5, discountPercent: 0, discountAmountInr: 5 },
+  BINGE8: { promoType: 'amount', promoValue: 8, discountPercent: 0, discountAmountInr: 8 },
+  STREAM10: { promoType: 'amount', promoValue: 10, discountPercent: 0, discountAmountInr: 10 },
+  LAUNCH10: { promoType: 'amount', promoValue: 10, discountPercent: 0, discountAmountInr: 10 },
+  FESTIVE12: { promoType: 'amount', promoValue: 12, discountPercent: 0, discountAmountInr: 12 },
+  VIP15: { promoType: 'amount', promoValue: 15, discountPercent: 0, discountAmountInr: 15 },
+  CINE50: { promoType: 'amount', promoValue: 0, discountPercent: 50, discountAmountInr: 0 },
+  GOLD50: { promoType: 'amount', promoValue: 0, discountPercent: 50, discountAmountInr: 0 },
+  FIRST19: { promoType: 'amount', promoValue: 0, discountPercent: 100, discountAmountInr: 0 },
+  FREE100: { promoType: 'amount', promoValue: 0, discountPercent: 100, discountAmountInr: 0 },
+  TRYFREE: { promoType: 'amount', promoValue: 0, discountPercent: 100, discountAmountInr: 0 },
 };
 
 const ANDROID_MARKETING_NAMES: Record<string, string> = {
@@ -182,7 +192,7 @@ class SubscriptionService {
           const parsedState = JSON.parse(rawState) as LocalSubscriptionState;
           if (parsedState && parsedState.trialStartedAt) {
             const trialEndsAt =
-              parsedState.trialStartedAt + this.remoteConfig.trialDurationMinutes * 60 * 1000;
+              parsedState.trialStartedAt + this.remoteConfig.trialDurationMinutes * 60 * 1000 + (parsedState.promoBonusTrialMs || 0);
             this.state = { ...parsedState, trialEndsAt };
             this.notify();
           }
@@ -228,7 +238,7 @@ class SubscriptionService {
           this.saveRemoteConfig(nextCfg);
 
           const computedTrialEndsAt =
-            this.state.trialStartedAt + nextCfg.trialDurationMinutes * 60 * 1000;
+            this.state.trialStartedAt + nextCfg.trialDurationMinutes * 60 * 1000 + (this.state.promoBonusTrialMs || 0);
           if (
             computedTrialEndsAt !== this.state.trialEndsAt ||
             nextCfg.monthlyPriceInr !== this.state.baseAmountInr
@@ -535,7 +545,7 @@ class SubscriptionService {
         const parsed = JSON.parse(raw) as LocalSubscriptionState;
         if (parsed && parsed.trialStartedAt) {
           const trialEndsAt =
-            parsed.trialStartedAt + this.remoteConfig.trialDurationMinutes * 60 * 1000;
+            parsed.trialStartedAt + this.remoteConfig.trialDurationMinutes * 60 * 1000 + (parsed.promoBonusTrialMs || 0);
           return { ...parsed, trialEndsAt };
         }
       }
@@ -658,46 +668,61 @@ class SubscriptionService {
     const code = rawCode.trim().toUpperCase();
     const basePrice = this.remoteConfig.monthlyPriceInr;
 
+    const fail = (message: string, c = code): PromoCodeValidation => ({
+      valid: false,
+      code: c,
+      promoType: 'amount',
+      promoValue: 0,
+      extendDays: 0,
+      discountAmountInr: 0,
+      finalAmountInr: basePrice,
+      message,
+    });
+
     if (!code) {
-      return {
-        valid: false,
-        code: '',
-        discountAmountInr: 0,
-        finalAmountInr: basePrice,
-        message: 'Enter a promo code.',
-      };
+      return fail('Enter a promo code.', '');
     }
 
     if (this.getLocallyUsedPromos().includes(code)) {
-      return {
-        valid: false,
-        code,
-        discountAmountInr: 0,
-        finalAmountInr: basePrice,
-        message: 'This promo code has already been used.',
-      };
+      return fail('This promo code has already been used.');
     }
 
-    const compute = (discountPercent: number, discountFlat: number): PromoCodeValidation => {
+    const computeAmount = (discountPercent: number, discountFlat: number): PromoCodeValidation => {
       const pctDiscount = (basePrice * Math.max(0, Math.min(100, discountPercent))) / 100;
       const discount = Math.min(basePrice, Math.max(pctDiscount, discountFlat));
       const finalAmt = Math.max(0, Number((basePrice - discount).toFixed(2)));
       return {
         valid: true,
         code,
+        promoType: 'amount',
+        promoValue: Number(discount.toFixed(2)),
+        extendDays: 0,
         discountAmountInr: Number(discount.toFixed(2)),
         finalAmountInr: finalAmt,
         message:
           finalAmt === 0
-            ? `Promo ${code} applied! 100% off ? instant activation.`
-            : `Promo ${code} applied! ?${discount.toFixed(0)} off (Pay ?${finalAmt}).`,
+            ? `Promo ${code} applied! 100% off — instant activation.`
+            : `Promo ${code} applied! ₹${discount.toFixed(0)} off (Pay ₹${finalAmt}).`,
+      };
+    };
+
+    const computeDays = (daysRaw: number): PromoCodeValidation => {
+      const days = Math.max(1, Math.floor(daysRaw));
+      return {
+        valid: true,
+        code,
+        promoType: 'days',
+        promoValue: days,
+        extendDays: days,
+        discountAmountInr: 0,
+        finalAmountInr: basePrice,
+        message: `Promo ${code} applied! +${days} day${days > 1 ? 's' : ''} free trial unlocked.`,
       };
     };
 
     const cfg = this.getSupabaseConfig();
     if (cfg) {
       try {
-        // 1. Check promoCodeDetails table
         const promoRes = await fetch(
           `${cfg.url}/rest/v1/promoCodeDetails?code=eq.${encodeURIComponent(code)}&select=*`,
           {
@@ -711,13 +736,7 @@ class SubscriptionService {
         if (promoRes.ok) {
           const rows = await promoRes.json();
           if (!Array.isArray(rows) || rows.length === 0) {
-            return {
-              valid: false,
-              code,
-              discountAmountInr: 0,
-              finalAmountInr: basePrice,
-              message: 'Invalid promo code.',
-            };
+            return fail('Invalid promo code.');
           }
           const row = rows[0];
           if (
@@ -725,24 +744,21 @@ class SubscriptionService {
             (row.max_uses != null && Number(row.used_count || 0) >= Number(row.max_uses)) ||
             row.redeemed_by_device_id
           ) {
-            return {
-              valid: false,
-              code,
-              discountAmountInr: 0,
-              finalAmountInr: basePrice,
-              message: 'This promo code has already been redeemed on another device.',
-            };
+            return fail('This promo code has already been redeemed on another device.');
           }
           if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
-            return {
-              valid: false,
-              code,
-              discountAmountInr: 0,
-              finalAmountInr: basePrice,
-              message: 'This promo code has expired.',
-            };
+            return fail('This promo code has expired.');
           }
-          return compute(Number(row.discount_percent || 0), Number(row.discount_amount_inr || 0));
+
+          const rowType = String(row.promo_type || 'amount').trim().toLowerCase();
+          const rowVal = Number(row.promo_value ?? 0);
+
+          if (rowType === 'days') {
+            return computeDays(rowVal);
+          }
+
+          const flatDiscount = rowVal > 0 ? rowVal : Number(row.discount_amount_inr || 0);
+          return computeAmount(Number(row.discount_percent || 0), flatDiscount);
         }
       } catch (e) {
         console.warn('[SubscriptionService] Supabase promo lookup failed, checking fallback:', e);
@@ -751,15 +767,72 @@ class SubscriptionService {
 
     const fb = FALLBACK_PROMOS[code];
     if (fb) {
-      return compute(fb.discountPercent, fb.discountAmountInr);
+      if (fb.promoType === 'days') {
+        return computeDays(fb.promoValue);
+      }
+      return computeAmount(fb.discountPercent, fb.discountAmountInr);
+    }
+
+    return fail('Invalid or expired promo code.');
+  }
+
+  /**
+   * Apply a 'days' promo code to extend the device's free trial by N days.
+   */
+  public async applyDaysPromoCode(
+    rawCode: string,
+    days: number
+  ): Promise<{ ok: boolean; newTrialEndsAt: number; message: string }> {
+    const code = rawCode.trim().toUpperCase();
+    const cleanDays = Math.max(1, Math.floor(days));
+    const bonusMs = cleanDays * 24 * 60 * 60 * 1000;
+
+    await this.ensureInitialized();
+
+    const baseEnd = Math.max(Date.now(), this.state.trialEndsAt);
+    const newTrialEndsAt = baseEnd + bonusMs;
+    const nextBonusMs = Math.max(
+      (this.state.promoBonusTrialMs || 0) + bonusMs,
+      newTrialEndsAt - (this.state.trialStartedAt + this.remoteConfig.trialDurationMinutes * 60 * 1000)
+    );
+
+    const nextState: LocalSubscriptionState = {
+      ...this.state,
+      status: this.isSubscribedActive() ? this.state.status : 'trial',
+      trialEndsAt: newTrialEndsAt,
+      promoBonusTrialMs: nextBonusMs,
+      promoCode: code,
+    };
+    this.saveState(nextState);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState)).catch(() => {});
+
+    await this.markPromoRedeemedGlobally(code, this.state.email || '');
+
+    const cfg = this.getSupabaseConfig();
+    if (cfg && Platform.OS === 'android') {
+      try {
+        await fetch(
+          `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(this.state.deviceId)}`,
+          {
+            method: 'PATCH',
+            headers: {
+              apikey: cfg.anonKey,
+              Authorization: `Bearer ${cfg.anonKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              trial_ends_at: new Date(newTrialEndsAt).toISOString(),
+              last_opened_at: new Date().toISOString(),
+            }),
+          }
+        );
+      } catch {}
     }
 
     return {
-      valid: false,
-      code,
-      discountAmountInr: 0,
-      finalAmountInr: basePrice,
-      message: 'Invalid or expired promo code.',
+      ok: true,
+      newTrialEndsAt,
+      message: `Extended your free trial by ${cleanDays} day${cleanDays > 1 ? 's' : ''}!`,
     };
   }
 
@@ -802,6 +875,7 @@ class SubscriptionService {
     username: string;
     email: string;
     promoCode?: string;
+  promoBonusTrialMs?: number;
     discountAmountInr: number;
     finalAmountInr: number;
   }): Promise<{ rowId?: string; syncedToSupabase: boolean }> {
@@ -887,6 +961,7 @@ class SubscriptionService {
     email: string;
     transactionRef?: string;
     promoCode?: string;
+  promoBonusTrialMs?: number;
     discountAmountInr: number;
     finalAmountInr: number;
   }): Promise<{ syncedToSupabase: boolean }> {

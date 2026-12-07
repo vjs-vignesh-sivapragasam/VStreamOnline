@@ -186,6 +186,14 @@ export default function SubscriptionScreen() {
       setDiscountAmount(res.discountAmountInr);
       setFinalAmount(res.finalAmountInr);
       setPromoFeedback({ ok: res.valid, text: res.message });
+
+      if (res.valid && res.promoType === 'days' && res.extendDays > 0) {
+        const ext = await subscriptionService.applyDaysPromoCode(res.code, res.extendDays);
+        if (await isHapticsSupported()) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+        showToast(ext.message);
+      }
     } finally {
       setIsApplyingPromo(false);
     }
