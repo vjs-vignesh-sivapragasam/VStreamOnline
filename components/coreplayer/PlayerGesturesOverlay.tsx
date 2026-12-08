@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useTheme } from '@/contexts/ThemeContext';
 import * as Brightness from 'expo-brightness';
 import { VolumeManager } from 'react-native-volume-manager';
 
@@ -22,7 +23,7 @@ type ActiveHud =
   | null;
 
 const DOUBLE_TAP_WINDOW_MS = 260;
-const SWIPE_THRESHOLD_PX = 12;
+const SWIPE_THRESHOLD_PX = 6;
 
 const triggerHaptic = (style: 'light' | 'selection') => {
   if (Platform.OS === 'web') return;
@@ -46,6 +47,8 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
   onVolumeChange,
   disabled = false,
 }) => {
+  const { theme } = useTheme();
+  const accentColor = theme.primary || '#FFB800';
   const [layout, setLayout] = useState({ width: 0, height: 0 });
   const [hud, setHud] = useState<ActiveHud>(null);
   const [internalBrightness, setInternalBrightness] = useState<number>(externalBrightness ?? 0.5);
@@ -177,6 +180,11 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
         !latestRef.current.disabled &&
         Math.abs(gestureState.dy) > SWIPE_THRESHOLD_PX &&
         Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+      onMoveShouldSetPanResponderCapture: (_, gestureState) =>
+        !latestRef.current.disabled &&
+        Math.abs(gestureState.dy) > SWIPE_THRESHOLD_PX &&
+        Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt) => {
         const { width } = latestRef.current.layout;
         const x = evt.nativeEvent.locationX;
@@ -188,15 +196,25 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
           hapticFired: false,
         };
       },
-      onPanResponderMove: (_, gestureState) => {
+      onPanResponderMove: (evt, gestureState) => {
         if (
           Math.abs(gestureState.dy) < SWIPE_THRESHOLD_PX ||
           Math.abs(gestureState.dy) <= Math.abs(gestureState.dx)
         ) {
           return;
         }
+        if (!swipeStartRef.current) {
+          const { width } = latestRef.current.layout;
+          const x = evt.nativeEvent.locationX;
+          const side: 'left' | 'right' = width > 0 && x >= width / 2 ? 'right' : 'left';
+          swipeStartRef.current = {
+            side,
+            initialValue:
+              side === 'left' ? latestRef.current.brightness : latestRef.current.volume,
+            hapticFired: false,
+          };
+        }
         const start = swipeStartRef.current;
-        if (!start) return;
 
         if (!start.hapticFired) {
           start.hapticFired = true;
@@ -283,7 +301,7 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
                     : 'volume-high'
               }
               size={20}
-              color="#FFB800"
+              color={accentColor}
             />
             <View style={styles.barTrack}>
               <View
@@ -291,6 +309,7 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
                   styles.barFill,
                   {
                     width: `${hud.type === 'brightness' ? brightnessPct : volumePct}%`,
+                    backgroundColor: accentColor,
                   },
                 ]}
               />
@@ -310,11 +329,11 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
             hud.side === 'left' ? styles.seekLeft : styles.seekRight,
           ]}
         >
-          <View style={styles.seekPill}>
+          <View style={[styles.seekPill, { borderColor: accentColor }]}>
             <Ionicons
               name={hud.seconds < 0 ? 'play-back' : 'play-forward'}
               size={22}
-              color="#FFB800"
+              color={accentColor}
             />
             <Text style={styles.seekText}>
               {hud.seconds > 0 ? `+${hud.seconds}s` : `${hud.seconds}s`}

@@ -17,6 +17,7 @@ import {
   extractSize,
   extractVideoCodec,
 } from '@/utils/StreamItem';
+import { useTheme } from '@/contexts/ThemeContext';
 
 export interface StreamOption {
   name?: string;
@@ -63,6 +64,8 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
   onSelectStream,
   onClose,
 }) => {
+  const { theme } = useTheme();
+  const accentColor = theme.primary || '#FFB800';
   const parsedStreams = useMemo<ParsedStreamItem[]>(() => {
     const items = streams.map((stream, index) => {
       const name = stream.name || '';
@@ -139,7 +142,7 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
             <View style={styles.sheet}>
               <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                  <MaterialIcons name="hd" size={20} color="#FFB800" />
+                  <MaterialIcons name="hd" size={20} color={accentColor} />
                   <Text style={styles.headerTitle}>Choose Resolution</Text>
                   <Text style={styles.sortHint}>Smallest first</Text>
                 </View>
@@ -162,7 +165,7 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
                           key={tab.key}
                           activeOpacity={0.8}
                           onPress={() => setSelectedTab(tab.key)}
-                          style={[styles.tabPill, isActive && styles.tabPillActive]}
+                          style={[styles.tabPill, isActive && { backgroundColor: accentColor }]}
                         >
                           <Text
                             numberOfLines={1}
@@ -192,7 +195,7 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
                   const isSelected = item.originalIndex === currentStreamIndex;
                   return (
                     <TouchableOpacity
-                      style={[styles.row, isSelected && styles.rowSelected]}
+                      style={[styles.row, isSelected && { backgroundColor: `${accentColor}1F`, borderColor: `${accentColor}73` }]}
                       onPress={() => {
                         onSelectStream(item.originalIndex);
                         onClose();
@@ -200,7 +203,7 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
                     >
                       <View style={styles.rowLeft}>
                         <View
-                          style={[styles.qualityBadge, isSelected && styles.qualityBadgeSelected]}
+                          style={[styles.qualityBadge, isSelected && { backgroundColor: accentColor }]}
                         >
                           <Text
                             style={[
@@ -236,7 +239,7 @@ export const ResolutionPickerModal: React.FC<ResolutionPickerModalProps> = ({
                           <Text style={styles.sizeText}>{item.sizeLabel}</Text>
                         )}
                         {isSelected && (
-                          <Ionicons name="checkmark-circle" size={18} color="#FFB800" />
+                          <Ionicons name="checkmark-circle" size={18} color={accentColor} />
                         )}
                       </View>
                     </TouchableOpacity>

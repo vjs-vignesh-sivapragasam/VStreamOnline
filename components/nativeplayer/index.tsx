@@ -37,6 +37,7 @@ import { PlayerGesturesOverlay } from "../coreplayer/PlayerGesturesOverlay";
 import { ResolutionPickerModal } from "../coreplayer/ResolutionPickerModal";
 import { AudioPickerModal } from "../coreplayer/AudioPickerModal";
 import { View, Text } from "../Themed";
+import { useTheme } from '@/contexts/ThemeContext';
 
 
 // Menu wrapper component - uses WebMenu on web, MenuView on native
@@ -72,6 +73,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     onStreamChange,
     torrentBufferProgress,
     torrentBufferText,
+    torrentBufferSubText,
 }) => {
     const videoRef = useRef<VideoRef>(null);
     const shouldAutoHideControls = useRef(true);
@@ -86,6 +88,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     // Use common hooks
     const playerState = usePlayerState();
     const uiState = useUIState();
+    const { theme } = useTheme();
     const settings = useEnhancedPlayerSettings();
     const timers = useTimers();
     const animations = usePlayerAnimations();
@@ -382,11 +385,13 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
 
     const handleOverlayPress = useCallback(() => {
         if (uiState.showControls) {
+            clearTimer('hideControls');
+            isHideControlsScheduled.current = false;
             hideControls(setShowControls, controlsOpacity);
         } else {
             showControlsTemporarily();
         }
-    }, [uiState.showControls, showControlsTemporarily, controlsOpacity, setShowControls]);
+    }, [uiState.showControls, showControlsTemporarily, controlsOpacity, setShowControls, clearTimer]);
 
     const handleSliderChange = useCallback((value: number) => {
         if (!playerState.isReady || playerState.duration <= 0) return;
@@ -659,6 +664,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 hasStartedPlaying={playerState.isReady}
                 bufferProgress={effectiveBufferPct}
                 bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
+                bufferSubText={isTorrent && !isLocalFile ? torrentBufferSubText : undefined}
             />
 
             <WaitingLobby
@@ -667,6 +673,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 opacity={bufferOpacity}
                 bufferProgress={effectiveBufferPct}
                 bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
+                bufferSubText={isTorrent && !isLocalFile ? torrentBufferSubText : undefined}
             />
 
             <PlayerGesturesOverlay
@@ -680,7 +687,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
 
             {uiState.showControls && (
                 <Animated.View style={[styles.controlsOverlay, { opacity: controlsOpacity }]} pointerEvents="box-none">
-                    <View style={styles.topControls}>
+                    <View style={styles.topControls} pointerEvents="box-none">
                         <TouchableOpacity style={styles.backButton} onPress={handleBack}>
                             <Ionicons name="chevron-back" size={28} color="white" />
                         </TouchableOpacity>
@@ -698,7 +705,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                         setShowResolutionModal(true);
                                     }}
                                 >
-                                    <MaterialIcons name="hd" size={18} color="#FFB800" />
+                                    <MaterialIcons name="hd" size={18} color={theme.primary} />
                                     <Text style={styles.topControlPillText} numberOfLines={1}>
                                         {getResolutionLabel(streams, currentStreamIndex)}
                                     </Text>
@@ -725,7 +732,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                         setShowAudioModal(true);
                                     }}
                                 >
-                                    <MaterialIcons name="multitrack-audio" size={18} color="#FFB800" />
+                                    <MaterialIcons name="multitrack-audio" size={18} color={theme.primary} />
                                     <Text style={styles.topControlPillText} numberOfLines={1}>
                                         {getAudioTrackLabel(availableAudioTracks, selectedAudioTrack)}
                                     </Text>
@@ -781,7 +788,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                         onSkipForward={handleSkipForward}
                     />
 
-                    <View style={styles.bottomControls}>
+                    <View style={styles.bottomControls} pointerEvents="box-none">
                         <ProgressBar
                             currentTime={displayTime}
                             duration={playerState.duration}
@@ -795,6 +802,26 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                         />
                     </View>
                 </Animated.View>
+            )}
+
+            {!uiState.showControls && !playerState.isReady && (
+                <TouchableOpacity
+                    style={[
+                        styles.backButton,
+                        {
+                            position: 'absolute',
+                            top: 20,
+                            left: '3%',
+                            zIndex: 120,
+                            backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                            borderRadius: 21,
+                        },
+                    ]}
+                    onPress={handleBack}
+                    hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                >
+                    <Ionicons name="chevron-back" size={28} color="white" />
+                </TouchableOpacity>
             )}
 
             <ContentFitLabel

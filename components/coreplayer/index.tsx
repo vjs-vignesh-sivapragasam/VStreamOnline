@@ -44,6 +44,7 @@ export interface ExtendedMediaPlayerProps extends MediaPlayerProps {
     onStreamChange?: (index: number) => void;
     torrentBufferProgress?: number;
     torrentBufferText?: string;
+    torrentBufferSubText?: string;
     torrentPeers?: number;
     isTorrent?: boolean;
 }
@@ -432,8 +433,9 @@ export const WaitingLobby: React.FC<{
     error?: boolean;
     bufferProgress?: number;
     bufferText?: string;
+    bufferSubText?: string;
     isBuffering?: boolean;
-}> = ({ hasStartedPlaying, opacity, error, bufferProgress, bufferText, isBuffering }) => {
+}> = ({ hasStartedPlaying, opacity, error, bufferProgress, bufferText, bufferSubText, isBuffering }) => {
     const { theme } = useTheme();
     if (error) return null;
     if (!isBuffering && hasStartedPlaying) return null;
@@ -452,7 +454,11 @@ export const WaitingLobby: React.FC<{
     return (
         <Animated.View style={[styles.bufferingContainer, { opacity }]} pointerEvents="none">
             <ThemeSpinner size={60} color={theme.primary} text={displayText} />
-
+            {bufferSubText ? (
+                <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 8, textAlign: 'center', maxWidth: 300 }}>
+                    {bufferSubText}
+                </Text>
+            ) : null}
         </Animated.View>
     );
 };
@@ -464,7 +470,8 @@ export const ArtworkBackground: React.FC<{
     error?: boolean;
     bufferProgress?: number;
     bufferText?: string;
-}> = ({ artwork, isBuffering, hasStartedPlaying = true, error, bufferProgress, bufferText }) => {
+    bufferSubText?: string;
+}> = ({ artwork, isBuffering, hasStartedPlaying = true, error, bufferProgress, bufferText, bufferSubText }) => {
     const { theme } = useTheme();
     if (!artwork || hasStartedPlaying || error) return null;
     const pct = bufferProgress !== undefined && bufferProgress >= 0 && bufferProgress < 100
@@ -482,7 +489,11 @@ export const ArtworkBackground: React.FC<{
             {isBuffering && (
                 <View style={styles.artworkLoadingOverlay}>
                     <ThemeSpinner size={60} color={theme.primary} text={displayText} />
-        
+                    {bufferSubText ? (
+                        <Text style={{ color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 8, textAlign: 'center', maxWidth: 300 }}>
+                            {bufferSubText}
+                        </Text>
+                    ) : null}
                 </View>
             )}
         </View>
@@ -531,7 +542,7 @@ export const CenterControls: React.FC<{
     if (!isReady) return null;
 
     return (
-        <View style={styles.centerControls}>
+        <View style={styles.centerControls} pointerEvents="box-none">
             <TouchableOpacity style={[styles.skipButton]} onPress={onSkipBackward}>
                 <View style={styles.glassIcon}>
                     <MaterialIcons name="replay-10" size={36} color={"#ffffff"} />

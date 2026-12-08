@@ -92,6 +92,12 @@ const MediaPlayerScreen: React.FC = () => {
   const { theme } = useTheme();
   const [streamBufferProgress, setStreamBufferProgress] = useState<number>(0);
   const [streamPeers, setStreamPeers] = useState<number>(0);
+  const [streamDownloadSpeed, setStreamDownloadSpeed] = useState<number>(0);
+  const [streamDownloadedBytes, setStreamDownloadedBytes] = useState<number>(0);
+  const [streamSwarmSize, setStreamSwarmSize] = useState<number>(0);
+  const [torrentStage, setTorrentStage] = useState<string>('Starting streaming engine...');
+  const [torrentElapsedSec, setTorrentElapsedSec] = useState<number>(0);
+  const torrentStartTimeRef = useRef<number>(Date.now());
 
   const torrentStatusText = useMemo(() => {
     if (streamBufferProgress >= 100) {
@@ -108,6 +114,34 @@ const MediaPlayerScreen: React.FC = () => {
       ? `Connecting to ${streamPeers} ${streamPeers === 1 ? 'peer' : 'peers'}... 0%`
       : 'Connecting to peers... 0%';
   }, [streamBufferProgress, streamPeers]);
+
+  const formatSpeed = (bps: number): string => {
+    if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+    if (bps >= 1024) return `${Math.round(bps / 1024)} KB/s`;
+    return `${Math.round(bps)} B/s`;
+  };
+
+  const formatBytes = (bytes: number): string => {
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${bytes} B`;
+  };
+
+  const torrentSubText = useMemo(() => {
+    if (torrentStage && streamPeers === 0 && streamDownloadSpeed === 0 && streamDownloadedBytes === 0 && streamSwarmSize === 0) {
+      return torrentElapsedSec > 0 ? `${torrentStage} (${torrentElapsedSec}s)` : torrentStage;
+    }
+    const parts: string[] = [];
+    parts.push(`Speed: ${formatSpeed(streamDownloadSpeed)}`);
+    parts.push(streamSwarmSize > 0 ? `Peers: ${streamPeers}/${streamSwarmSize}` : `Peers: ${streamPeers}`);
+    if (streamDownloadedBytes > 0) {
+      parts.push(`Downloaded: ${formatBytes(streamDownloadedBytes)}`);
+    } else if (torrentElapsedSec > 0) {
+      parts.push(`${torrentElapsedSec}s`);
+    }
+    return parts.join('  ?  ');
+  }, [torrentStage, streamDownloadSpeed, streamPeers, streamSwarmSize, streamDownloadedBytes, torrentElapsedSec]);
   const [videoUrl, setVideoUrl] = useState<string>('');
   const [isLoadingStream, setIsLoadingStream] = useState<boolean>(true);
   const [streamError, setStreamError] = useState<string>('');
@@ -132,7 +166,10 @@ const MediaPlayerScreen: React.FC = () => {
 
   const startTorrentStatsPolling = (client: StreamingServerClient, infoHash: string, fileIdx: number) => {
     cleanupTorrentStats();
+    torrentStartTimeRef.current = Date.now();
+    setTorrentElapsedSec(0);
     torrentStatsIntervalRef.current = setInterval(async () => {
+      setTorrentElapsedSec(Math.floor((Date.now() - torrentStartTimeRef.current) / 1000));
       try {
         const stats = await client.getTorrentStats(infoHash, fileIdx >= 0 ? fileIdx : undefined);
         if (stats) {
@@ -141,8 +178,12 @@ const MediaPlayerScreen: React.FC = () => {
             : (stats.downloaded && stats.streamLen ? (stats.downloaded / stats.streamLen) * 100 : 0);
           const pct = Math.min(Math.max(Math.round(rawProgress), 0), 100);
           setStreamBufferProgress(pct);
-          const peers = stats.peers ?? stats.swarmConnections ?? stats.swarmSize ?? 0;
+          const peers = stats.peers ?? stats.swarmConnections ?? 0;
           setStreamPeers(peers);
+          setStreamDownloadSpeed(stats.downloadSpeed ?? 0);
+          setStreamDownloadedBytes(stats.downloaded ?? 0);
+          setStreamSwarmSize(stats.swarmSize ?? 0);
+          setTorrentStage('');
         }
       } catch {}
     }, 600);
@@ -361,6 +402,11 @@ const MediaPlayerScreen: React.FC = () => {
     setIsLoadingStream(true);
     setStreamBufferProgress(0);
     setStreamPeers(0);
+    setStreamDownloadSpeed(0);
+    setStreamDownloadedBytes(0);
+    setStreamSwarmSize(0);
+    setTorrentElapsedSec(0);
+    setTorrentStage('Connecting to streaming server...');
     setStreamError('');
     setCurrentPlayerType("native");
     setHasTriedNative(false);
@@ -397,6 +443,7 @@ const MediaPlayerScreen: React.FC = () => {
         setStremioClient(client);
 
         // 2. Pre-warm torrent engine via /create and find correct video file index
+        setTorrentStage('Fetching torrent file list...');
         let safeFileIdx = (stream.fileIdx !== undefined && stream.fileIdx >= 0) ? stream.fileIdx : 0;
         try {
           const files = await client.getTorrentFiles(infoHash!, 5000, magnetUrl);
@@ -612,12 +659,20 @@ const MediaPlayerScreen: React.FC = () => {
         <StatusBar hidden={true} style="light" />
         <View style={styles.loadingContainer}>
           {artwork ? <Image source={{ uri: artwork }} style={styles.backdropImage} /> : null}
+          <TouchableOpacity
+            style={styles.loadingBackButton}
+            onPress={() => router.back()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Ionicons name="chevron-back" size={28} color="#ffffff" />
+          </TouchableOpacity>
           <View style={styles.loadingOverlay}>
             <ThemeSpinner
               size={64}
               color={theme.primary}
               text={torrentStatusText}
             />
+            {isTorrent ? <Text style={styles.loadingSubText}>{torrentSubText}</Text> : null}
           </View>
         </View>
       </GestureHandlerRootView>
@@ -641,6 +696,7 @@ const MediaPlayerScreen: React.FC = () => {
         onStreamChange={handleStreamChange}
         torrentBufferProgress={streamBufferProgress}
         torrentBufferText={isTorrent ? torrentStatusText : undefined}
+        torrentBufferSubText={isTorrent ? torrentSubText : undefined}
         torrentPeers={streamPeers}
       />
     </GestureHandlerRootView>
@@ -652,7 +708,20 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000' },
   backdropImage: { position: 'absolute', width: '100%', height: '100%', resizeMode: 'cover', opacity: 0.5 },
   loadingOverlay: { justifyContent: 'center', alignItems: 'center' },
+  loadingBackButton: {
+    position: 'absolute',
+    top: 44,
+    left: 20,
+    zIndex: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   loadingText: { color: '#fff', marginTop: 20, fontSize: 16, fontWeight: '500' },
+  loadingSubText: { color: 'rgba(255, 255, 255, 0.65)', marginTop: 8, fontSize: 12, textAlign: 'center', maxWidth: 280, paddingHorizontal: 16 },
   retryBtn: {
     marginTop: 20,
     backgroundColor: '#ffffff',

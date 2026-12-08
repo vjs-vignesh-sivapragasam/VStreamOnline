@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { formatAudioTrackName } from './index';
+import { useTheme } from '@/contexts/ThemeContext';
 
 export interface AudioTrackOption {
   id?: number;
@@ -35,6 +36,8 @@ export const AudioPickerModal: React.FC<AudioPickerModalProps> = ({
   onSelectTrack,
   onClose,
 }) => {
+  const { theme } = useTheme();
+  const accentColor = theme.primary || '#FFB800';
   const items = useMemo(() => {
     const nameCounts: Record<string, number> = {};
     return audioTracks.map((track, idx) => {
@@ -65,7 +68,7 @@ export const AudioPickerModal: React.FC<AudioPickerModalProps> = ({
             <View style={styles.sheet}>
               <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                  <MaterialIcons name="multitrack-audio" size={20} color="#FFB800" />
+                  <MaterialIcons name="multitrack-audio" size={20} color={accentColor} />
                   <Text style={styles.headerTitle}>Audio Language</Text>
                 </View>
                 <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -82,14 +85,14 @@ export const AudioPickerModal: React.FC<AudioPickerModalProps> = ({
                   const isSelected = item.trackId === selectedTrackId;
                   return (
                     <TouchableOpacity
-                      style={[styles.row, isSelected && styles.rowSelected]}
+                      style={[styles.row, isSelected && { backgroundColor: `${accentColor}1F`, borderColor: `${accentColor}73` }]}
                       onPress={() => {
                         onSelectTrack(item.trackId);
                         onClose();
                       }}
                     >
                       <View style={styles.rowLeft}>
-                        <Text style={[styles.trackText, isSelected && styles.trackTextSelected]}>
+                        <Text style={[styles.trackText, isSelected && { color: accentColor, fontWeight: '700' }]}>
                           {item.displayName}
                         </Text>
                         {Boolean(item.langCode) && (
@@ -99,7 +102,7 @@ export const AudioPickerModal: React.FC<AudioPickerModalProps> = ({
                         )}
                       </View>
                       {isSelected && (
-                        <Ionicons name="checkmark-circle" size={18} color="#FFB800" />
+                        <Ionicons name="checkmark-circle" size={18} color={accentColor} />
                       )}
                     </TouchableOpacity>
                   );

@@ -12,7 +12,10 @@ import {
   Image,
   Linking,
   ToastAndroid,
+  Share,
+  Animated,
 } from 'react-native';
+import { Paths, Directory, File } from 'expo-file-system';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { StatusBar, Text, View } from '../../components/Themed';
 import BottomSpacing from '@/components/BottomSpacing';
@@ -287,6 +290,12 @@ function getQualityScore(item: TorrentItem): { rank: number; sizeMB: number } {
   return { rank, sizeMB };
 }
 
+function extractSeedCount(item: TorrentItem): number | null {
+  const text = `${item.title || ''} ${item.name || ''}`;
+  const match = text.match(/(?:\uD83D\uDC64|seeds?:|seeders?:|\bS:)\s*(\d+)/iu);
+  return match ? parseInt(match[1], 10) : null;
+}
+
 function pickLowestQualityItem(
   items: TorrentItem[],
   targetLang: string = 'Tamil',
@@ -295,16 +304,43 @@ function pickLowestQualityItem(
   const validItems = items.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
   if (validItems.length === 0) return items[0] || null;
 
-  // 1. Filter for items matching targetLang (default 'Tamil')
-  const langMatches = validItems.filter((item) => {
+  // 1. Prefer items with healthy active seeders (avoid 0/low-seed dead torrents from Torrentio)
+  const highSeeded = validItems.filter((i) => {
+    const seeds = extractSeedCount(i);
+    return seeds === null || seeds >= 20;
+  });
+  const wellSeeded = validItems.filter((i) => {
+    const seeds = extractSeedCount(i);
+    return seeds === null || seeds >= 5;
+  });
+  const anySeeded = validItems.filter((i) => {
+    const seeds = extractSeedCount(i);
+    return seeds === null || seeds > 0;
+  });
+  const seededPool =
+    highSeeded.length > 0
+      ? highSeeded
+      : wellSeeded.length > 0
+        ? wellSeeded
+        : anySeeded.length > 0
+          ? anySeeded
+          : validItems;
+
+  // 2. Filter for items matching targetLang (default 'Tamil')
+  const langMatches = seededPool.filter((item) => {
     const langs = getItemLanguages(item, movieTitle);
     return langs.some((l) => l.toLowerCase() === targetLang.toLowerCase());
   });
 
-  const candidatePool = langMatches.length > 0 ? [...langMatches] : [...validItems];
+  const candidatePool = langMatches.length > 0 ? [...langMatches] : [...seededPool];
 
-  // 2. Sort candidatePool in ASCENDING order of quality rank and file size
+  // 3. Sort candidatePool: prefer TamilMV/direct or well-seeded streams, then lowest quality & smallest size
   candidatePool.sort((a, b) => {
+    const seedsA = extractSeedCount(a);
+    const seedsB = extractSeedCount(b);
+    if (seedsA !== null && seedsB !== null && (seedsA < 20 || seedsB < 20) && seedsA !== seedsB) {
+      return seedsB - seedsA;
+    }
     const scoreA = getQualityScore(a);
     const scoreB = getQualityScore(b);
     if (scoreA.rank !== scoreB.rank) {
@@ -394,6 +430,7 @@ const TorrentDetails = () => {
   const [loadingItem, setLoadingItem] = useState<string | null>(null);
   const [downloadingGuid, setDownloadingGuid] = useState<string | null>(null);
   const [copiedGuid, setCopiedGuid] = useState<string | null>(null);
+  const [downloadingTorrentFileGuid, setDownloadingTorrentFileGuid] = useState<string | null>(null);
   const [activeDownloadsMap, setActiveDownloadsMap] = useState<Record<string, DownloadItem>>({});
   const [pickerFiles, setPickerFiles] = useState<TorrentFile[]>([]);
   const [pendingItem, setPendingItem] = useState<TorrentItem | null>(null);
@@ -526,12 +563,12 @@ const TorrentDetails = () => {
             }
           }
           if (isMounted) {
-            setItems([]);
+            setItems((prev) => prev);
           }
         })
         .catch(err => {
           console.warn('[TorrentDetails] Auto-search failed for title:', searchTitle, err);
-          if (isMounted) setItems([]);
+          if (isMounted) setItems((prev) => prev);
         })
         .finally(() => {
           if (isMounted) setIsLoadingVariants(false);
@@ -593,7 +630,7 @@ const TorrentDetails = () => {
               infoHash: st.infoHash || '',
               publishDate: publishDate || '',
               url: st.url,
-              fileIdx: (st.fileIdx !== undefined && st.fileIdx >= 0) ? st.fileIdx : 0,
+              fileIdx: (st.fileIdx !== undefined && st.fileIdx >= 0) ? st.fileIdx : -1,
             };
             return item as TorrentItem;
           });
@@ -753,7 +790,8 @@ const TorrentDetails = () => {
     (tmdbData?.numberOfSeasons && tmdbData.numberOfSeasons > 0)
   );
 
-  const isAddonMedia = Boolean(
+  const isTmdbRecommendation = Boolean(guid?.startsWith('tmdb-') || groupid?.startsWith('tmdb-'));
+  const isAddonMedia = !isTmdbRecommendation && Boolean(
     groupid?.startsWith('addon-') ||
     guid?.startsWith('addon-') ||
     imdbId ||
@@ -802,6 +840,7 @@ const TorrentDetails = () => {
       return langs.some((l) => l.toLowerCase() === selectedModalLanguage.toLowerCase());
     });
   }, [allItems, selectedModalLanguage, title]);
+
 
   // ── Metadata Values for Hero Header ──
   const releaseYear = tmdbData?.year || (publishDate ? new Date(publishDate).getFullYear().toString() : '');
@@ -894,7 +933,8 @@ const TorrentDetails = () => {
     }
 
     if (allItems.length > 0) {
-      setSelectedModalLanguage('All');
+      const defaultLang = availableLanguages.includes('Tamil') ? 'Tamil' : (availableLanguages[0] || 'All');
+      setSelectedModalLanguage(defaultLang);
       setQualityModalMode('download');
       setQualityModalVisible(true);
     } else {
@@ -911,6 +951,148 @@ const TorrentDetails = () => {
   const hasCompletedDownload = allItems.some(
     (i) => activeDownloadsMap[i.infoHash]?.status === 'completed'
   );
+
+  // ?? Automatic Real Peer Check for Playability Indicator ??
+  const healthDotOpacity = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(healthDotOpacity, {
+          toValue: 0.2,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+        Animated.timing(healthDotOpacity, {
+          toValue: 1,
+          duration: 600,
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [healthDotOpacity]);
+
+  const [streamHealth, setStreamHealth] = useState<{
+    status: 'checking' | 'green' | 'orange' | 'red';
+    label: string;
+  }>({ status: 'checking', label: 'Checking peers...' });
+
+  useEffect(() => {
+    let cancelled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+    if (isLoadingVariants || isTmdbLoading) {
+      setStreamHealth({ status: 'orange', label: 'Checking available streams...' });
+      return;
+    }
+
+    if (hasCompletedDownload) {
+      setStreamHealth({ status: 'green', label: 'Downloaded ? Ready to play offline' });
+      return;
+    }
+
+    const playableItems = allItems.filter((i) => Boolean(i.infoHash || i.magnetUrl || (i as any).url));
+    if (playableItems.length === 0) {
+      if (isSeries && seasonEpisodes.length > 0) {
+        setStreamHealth({ status: 'orange', label: 'Tap Play or an episode to check peers' });
+      } else {
+        setStreamHealth({ status: 'red', label: 'Not playable ? No streams found' });
+      }
+      return;
+    }
+
+    const best = pickLowestQualityItem(playableItems, 'Tamil', title) || playableItems[0];
+    if (!best.infoHash && ((best as any).url || best.magnetUrl?.startsWith('http'))) {
+      setStreamHealth({ status: 'green', label: 'Direct stream ? Ready to play' });
+      return;
+    }
+
+    if (!best.infoHash) {
+      setStreamHealth({ status: 'red', label: 'Not playable ? Missing torrent hash' });
+      return;
+    }
+
+    setStreamHealth({ status: 'orange', label: 'Probing torrent peers...' });
+
+    (async () => {
+      try {
+        ensureEmbeddedServerRunning().catch(() => {});
+        const client = await resolveStreamingServerClient();
+        const isOnline = await client.isServerOnline(2500);
+        if (cancelled) return;
+
+        if (!isOnline) {
+          const listedSeeds = extractSeedCount(best);
+          if (listedSeeds !== null && listedSeeds >= 5) {
+            setStreamHealth({ status: 'orange', label: `Engine starting ? ${listedSeeds} listed seeders` });
+          } else {
+            setStreamHealth({ status: 'red', label: 'Streaming engine offline ? Cannot check peers' });
+          }
+          return;
+        }
+
+        // Trigger /create so the torrent engine begins connecting to peers
+        await client.getTorrentFiles(best.infoHash, 4500, best.magnetUrl).catch(() => []);
+        if (cancelled) return;
+
+        const checkStats = async (attempt: number) => {
+          if (cancelled) return;
+          const stats = await client.getTorrentStats(best.infoHash);
+          if (cancelled) return;
+
+          const peers = stats?.peers ?? stats?.swarmConnections ?? 0;
+          const swarm = stats?.swarmSize ?? 0;
+          const speed = stats?.downloadSpeed ?? 0;
+          const progress = stats?.streamProgress ?? 0;
+
+          if (peers >= 2 || speed > 0 || progress > 0) {
+            const speedStr = speed >= 1024 * 1024
+              ? ` ? ${(speed / (1024 * 1024)).toFixed(1)} MB/s`
+              : speed >= 1024
+                ? ` ? ${Math.round(speed / 1024)} KB/s`
+                : '';
+            setStreamHealth({
+              status: 'green',
+              label: `Playable ? ${peers} ${peers === 1 ? 'peer' : 'peers'} connected${speedStr}`,
+            });
+            return;
+          }
+
+          if (attempt < 4) {
+            if (peers === 1 || swarm > 0) {
+              setStreamHealth({
+                status: 'orange',
+                label: peers === 1 ? 'Weak ? 1 peer connected (checking more...)' : `Swarm: ${swarm} ? Connecting to peers...`,
+              });
+            }
+            pollTimer = setTimeout(() => { void checkStats(attempt + 1); }, 1500);
+            return;
+          }
+
+          if (peers === 1) {
+            setStreamHealth({ status: 'orange', label: 'Slow ? Only 1 peer connected' });
+          } else if (swarm > 0) {
+            setStreamHealth({ status: 'orange', label: `Low availability ? 0/${swarm} peers responded` });
+          } else {
+            setStreamHealth({ status: 'red', label: 'Not playable ? 0 active peers' });
+          }
+        };
+
+        await checkStats(0);
+      } catch {
+        if (!cancelled) {
+          setStreamHealth({ status: 'red', label: 'Peer check failed ? May not play' });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      if (pollTimer) clearTimeout(pollTimer);
+    };
+  }, [allItems, isLoadingVariants, isTmdbLoading, hasCompletedDownload, isSeries, seasonEpisodes.length, title]);
 
   const formattedDate = publishDate
     ? new Date(publishDate).toLocaleDateString('en-US', {
@@ -1085,6 +1267,58 @@ const TorrentDetails = () => {
         'No Torrent App Found',
         'Could not open an external Torrent app. The magnet URL has been copied to your clipboard instead.'
       );
+    }
+  }, [getMagnetUri]);
+
+  const handleDownloadTorrentFile = useCallback(async (item: TorrentItem) => {
+    const uri = getMagnetUri(item);
+    const hashMatch = (item.infoHash || '').trim() || uri.match(/btih:([a-zA-Z0-9]+)/i)?.[1] || '';
+    const infoHash = hashMatch.toUpperCase();
+    if (!infoHash) {
+      showAlert('Unavailable', 'No infoHash found to download a .torrent file.');
+      return;
+    }
+    const key = item.guid || item.infoHash || infoHash;
+    setDownloadingTorrentFileGuid(key);
+    try {
+      if (await isHapticsSupported()) {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      const safeName = (cleanTitle(item.title) || infoHash).replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 60);
+      const fileName = `${safeName}.torrent`;
+      const torrentsDir = new Directory(Paths.document, 'torrents');
+      try { torrentsDir.create({ intermediates: true, idempotent: true }); } catch {}
+      const destFile = new File(torrentsDir, fileName);
+      const cacheUrls = [
+        `https://itorrents.org/torrent/${infoHash}.torrent`,
+        `https://torrage.info/torrent.php?h=${infoHash}`,
+      ];
+      let savedUri: string | null = null;
+      for (const cacheUrl of cacheUrls) {
+        try {
+          const downloaded = await File.downloadFileAsync(cacheUrl, destFile, { idempotent: true });
+          if (downloaded?.exists && (downloaded.size ?? 0) > 100) {
+            savedUri = downloaded.uri;
+            break;
+          }
+        } catch {}
+      }
+      if (savedUri) {
+        if (Platform.OS === 'web') {
+          Linking.openURL(cacheUrls[0]);
+        } else {
+          await Share.share({ url: savedUri, title: fileName });
+        }
+      } else {
+        showAlert(
+          'Torrent File Not Cached',
+          'A .torrent file was not found in public caches for this hash. You can use the magnet icon or copy magnet instead.'
+        );
+      }
+    } catch (e: any) {
+      showAlert('Download Failed', e?.message || 'Could not download .torrent file.');
+    } finally {
+      setDownloadingTorrentFileGuid((prev) => (prev === key ? null : prev));
     }
   }, [getMagnetUri]);
 
@@ -1267,7 +1501,10 @@ const TorrentDetails = () => {
             return;
           }
         }
-        setSelectedModalLanguage('All');
+        const defaultLang = mode === 'download'
+          ? (availableLanguages.includes('Tamil') ? 'Tamil' : (availableLanguages[0] || 'All'))
+          : 'All';
+        setSelectedModalLanguage(defaultLang);
         setQualityModalMode(mode);
         setQualityModalVisible(true);
       } else {
@@ -1325,24 +1562,22 @@ const TorrentDetails = () => {
             <Ionicons name="chevron-back" size={24} color="#ffffff" />
           </TouchableOpacity>
 
-          {/* Circular Web Page Button (top right, near My List - hidden for addon media) */}
-          {!isAddonMedia && topicUrl?.startsWith('http') ? (
-            <TouchableOpacity
-              style={[
-                styles.webPageButton,
-                { top: Math.max(insets.top + 6, 20) },
-              ]}
-              onPress={handleOpenWebPage}
-              onLongPress={handleOpenExternalWebPage}
-              activeOpacity={0.7}
-              hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
-              accessibilityRole="button"
-              accessibilityLabel="Open Movie Web Page"
-              accessibilityHint="Opens TamilMV movie page in built-in browser"
-            >
-              <Ionicons name="globe-outline" size={21} color="#ffffff" />
-            </TouchableOpacity>
-          ) : null}
+          {/* TamilMV Movie Link Button (top right corner near poster) */}
+          <TouchableOpacity
+            style={[
+              styles.webPageButton,
+              { top: Math.max(insets.top + 6, 20) },
+            ]}
+            onPress={handleOpenWebPage}
+            onLongPress={handleOpenExternalWebPage}
+            activeOpacity={0.7}
+            hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}
+            accessibilityRole="button"
+            accessibilityLabel="Open TamilMV Movie Page"
+            accessibilityHint="Opens TamilMV movie page in built-in browser"
+          >
+            <Ionicons name="globe-outline" size={21} color="#ffffff" />
+          </TouchableOpacity>
         </View>
 
         {/* ── Movie Title (Centered & Bold) ── */}
@@ -1422,6 +1657,50 @@ const TorrentDetails = () => {
               </ScrollView>
             </View>
           )}
+
+
+          {/* Real-time Stream Playability Badge (Green / Orange / Red) */}
+          <View
+            style={[
+              styles.streamHealthBadge,
+              streamHealth.status === 'green'
+                ? styles.streamHealthGreen
+                : streamHealth.status === 'red'
+                  ? styles.streamHealthRed
+                  : styles.streamHealthOrange,
+            ]}
+          >
+            <Animated.View
+              style={[
+                styles.streamHealthDot,
+                {
+                  opacity: healthDotOpacity,
+                  backgroundColor:
+                    streamHealth.status === 'green'
+                      ? '#00e676'
+                      : streamHealth.status === 'red'
+                        ? '#ff453a'
+                        : '#ff9800',
+                },
+              ]}
+            />
+            <Text
+              style={[
+                styles.streamHealthText,
+                {
+                  color:
+                    streamHealth.status === 'green'
+                      ? '#00e676'
+                      : streamHealth.status === 'red'
+                        ? '#ff453a'
+                        : '#ff9800',
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {streamHealth.label}
+            </Text>
+          </View>
         </View>
 
         {/* ── Action Row (Trailer on Left, Centered Play, Download on Right) ── */}
@@ -1488,7 +1767,7 @@ const TorrentDetails = () => {
             ) : hasCompletedDownload ? (
               <Ionicons name="checkmark-circle" size={22} color="#00e676" />
             ) : (
-              <Ionicons name="download-outline" size={22} color="#ffffff" />
+              <Ionicons name="cloud-download-outline" size={22} color="#ffffff" />
             )}
           </TouchableOpacity>
         </View>
@@ -1580,7 +1859,7 @@ const TorrentDetails = () => {
                           disabled={isCurrentLoading}
                           accessibilityLabel={`Download Episode ${ep.episodeNumber}`}
                         >
-                          <Ionicons name="download-outline" size={16} color="#ffffff" />
+                          <Ionicons name="cloud-download-outline" size={16} color="#ffffff" />
                         </TouchableOpacity>
                       </View>
                       <Text style={styles.episodeCardTitle} numberOfLines={1}>
@@ -1739,9 +2018,14 @@ const TorrentDetails = () => {
           if (recList.length === 0) return null;
           return (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>
-                {isSeries ? 'Recommended Series' : 'Recommended Movies'}
-              </Text>
+              <View style={styles.recHeaderRow}>
+                <Text style={[styles.sectionTitle, styles.recSectionTitle]}>
+                  {isSeries ? 'Recommended Series' : 'Recommended Movies'}
+                </Text>
+                <View style={styles.recTagPill}>
+                  <Text style={styles.recTagText}>Streaming may be unavailable • Download via torrent peers</Text>
+                </View>
+              </View>
               <FlatList
                 data={recList}
                 keyExtractor={(item) => `rec-${item.id}`}
@@ -1892,7 +2176,7 @@ const TorrentDetails = () => {
                   style={styles.modalFilterScrollView}
                   contentContainerStyle={styles.modalFilterScroll}
                 >
-                  {['All', ...availableLanguages].map((lang) => {
+                  {(qualityModalMode === 'download' ? availableLanguages : ['All', ...availableLanguages]).map((lang) => {
                     const isSelected = selectedModalLanguage === lang;
                     const count = languageCounts[lang] ?? 0;
                     return (
@@ -2036,8 +2320,9 @@ const TorrentDetails = () => {
                       isLast && styles.qualityOptionCardLast,
                       isItemCompleted && styles.qualityOptionCardCompleted,
                     ]}
-                    onPress={onCardPrimaryPress}
-                    activeOpacity={0.75}
+                    onPress={isWatchMode ? onCardPrimaryPress : undefined}
+                    disabled={!isWatchMode}
+                    activeOpacity={isWatchMode ? 0.75 : 1}
                   >
                     <View style={styles.qualityCardTopRow}>
                       <View
@@ -2167,7 +2452,7 @@ const TorrentDetails = () => {
                             </>
                           ) : (
                             <>
-                              <Ionicons name="download-outline" size={14} color="#000000" />
+                              <Ionicons name="cloud-download-outline" size={14} color="#000000" />
                               <Text style={[styles.qualityPlayBtnText, { color: '#000000' }]}>Download</Text>
                             </>
                           )}
@@ -2198,6 +2483,23 @@ const TorrentDetails = () => {
                                 size={15}
                                 color={isCopied ? '#00e676' : '#E5E7EB'}
                               />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={styles.qualityTorrentFileBtn}
+                              onPress={() => handleDownloadTorrentFile(item)}
+                              activeOpacity={0.75}
+                              disabled={downloadingTorrentFileGuid === (item.guid || item.infoHash)}
+                              accessibilityLabel="Download .torrent file"
+                            >
+                              {downloadingTorrentFileGuid === (item.guid || item.infoHash) ? (
+                                <ActivityIndicator size="small" color={theme.primary} />
+                              ) : (
+                                <>
+                                  <Ionicons name="arrow-down-circle-outline" size={15} color="#E5E7EB" />
+                                  <Text style={styles.qualityTorrentFileBtnText}>.torrent</Text>
+                                </>
+                              )}
                             </TouchableOpacity>
                           </>
                         )}
@@ -3006,6 +3308,23 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 230, 118, 0.14)',
     borderColor: 'rgba(0, 230, 118, 0.45)',
   },
+  qualityTorrentFileBtn: {
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  qualityTorrentFileBtnText: {
+    color: '#E5E7EB',
+    fontSize: 11,
+    fontWeight: '600',
+  },
   qualityOptionCardCompleted: {
     borderColor: 'rgba(0, 230, 118, 0.35)',
     backgroundColor: 'rgba(0, 230, 118, 0.05)',
@@ -3214,6 +3533,62 @@ const styles = StyleSheet.create({
   },
 
   /* Languages Badges Row */
+  recHeaderRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 14,
+  },
+  recSectionTitle: {
+    marginBottom: 0,
+  },
+  recTagPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  recTagText: {
+    color: 'rgba(255, 255, 255, 0.68)',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  streamHealthBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'center',
+    gap: 7,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  streamHealthGreen: {
+    backgroundColor: 'rgba(0, 230, 118, 0.12)',
+    borderColor: 'rgba(0, 230, 118, 0.35)',
+  },
+  streamHealthOrange: {
+    backgroundColor: 'rgba(255, 152, 0, 0.12)',
+    borderColor: 'rgba(255, 152, 0, 0.35)',
+  },
+  streamHealthRed: {
+    backgroundColor: 'rgba(255, 69, 58, 0.12)',
+    borderColor: 'rgba(255, 69, 58, 0.35)',
+  },
+  streamHealthDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  streamHealthText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
   languagesBadgeRow: {
     alignItems: 'center',
     justifyContent: 'center',
