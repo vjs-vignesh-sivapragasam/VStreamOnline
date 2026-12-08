@@ -1,8 +1,8 @@
 workflows:
   # ── PRODUCTION WORKFLOWS BELOW ───────────────────────────────────────────────
 
-  tmv-ios-build:
-    name: TMV iOS Build
+  vplex-ios-build:
+    name: vplex iOS Build
     environment:
       node: 20
       xcode: latest
@@ -38,13 +38,16 @@ workflows:
       - name: Fix expo-updates
         script: |
           mkdir -p node_modules/expo-updates/scripts
-          cat > node_modules/expo-updates/scripts/create-manifest-ios.sh << 'EOF2'
+          cat > node_modules/expo-updates/scripts/create-updates-resources-ios.sh << 'EOF2'
           #!/bin/bash
-          mkdir -p "${DERIVED_FILE_DIR}" 2>/dev/null || true
-          touch "${DERIVED_FILE_DIR}/EXUpdates.generated.m" 2>/dev/null || true
+          if [ "$BUNDLE_FORMAT" == "shallow" ]; then
+            mkdir -p "$CONFIGURATION_BUILD_DIR/EXUpdates.bundle" 2>/dev/null || true
+          elif [ "$BUNDLE_FORMAT" == "deep" ]; then
+            mkdir -p "$CONFIGURATION_BUILD_DIR/EXUpdates.bundle/Contents/Resources" 2>/dev/null || true
+          fi
           exit 0
           EOF2
-          chmod +x node_modules/expo-updates/scripts/create-manifest-ios.sh
+          chmod +x node_modules/expo-updates/scripts/create-updates-resources-ios.sh
       
       - name: Clean and generate iOS project
         script: |
@@ -55,13 +58,16 @@ workflows:
       - name: Install iOS dependencies
         script: |
           cd ios
-          # Ensure CocoaPods targets have SKIP_INSTALL=YES so archive doesn't fail as generic archive
+          # Disable expo-updates resource generation script phase and ensure SKIP_INSTALL=YES on Pods
           ruby -e '
             p = File.read("Podfile")
+            unless p.include?("$expo_updates_create_updates_resources")
+              p = "$expo_updates_create_updates_resources = false\n" + p
+            end
             unless p.include?("SKIP_INSTALL")
               p += "\npost_install do |installer|\n  installer.pods_project.targets.each do |target|\n    target.build_configurations.each do |config|\n      config.build_settings[\"SKIP_INSTALL\"] = \"YES\"\n    end\n  end\nend\n"
-              File.write("Podfile", p)
             end
+            File.write("Podfile", p)
           '
           pod install --repo-update
 
@@ -195,8 +201,8 @@ workflows:
       - ios/build/*.ipa
       - ios/build/**/*.xcarchive
 
-  tmv-ios-dev:
-    name: TMV iOS Development Build
+  vplex-ios-dev:
+    name: vplex iOS Development Build
     environment:
       node: 20
       xcode: latest
@@ -229,13 +235,16 @@ workflows:
       - name: Fix expo-updates
         script: |
           mkdir -p node_modules/expo-updates/scripts
-          cat > node_modules/expo-updates/scripts/create-manifest-ios.sh << 'EOF2'
+          cat > node_modules/expo-updates/scripts/create-updates-resources-ios.sh << 'EOF2'
           #!/bin/bash
-          mkdir -p "${DERIVED_FILE_DIR}" 2>/dev/null || true
-          touch "${DERIVED_FILE_DIR}/EXUpdates.generated.m" 2>/dev/null || true
+          if [ "$BUNDLE_FORMAT" == "shallow" ]; then
+            mkdir -p "$CONFIGURATION_BUILD_DIR/EXUpdates.bundle" 2>/dev/null || true
+          elif [ "$BUNDLE_FORMAT" == "deep" ]; then
+            mkdir -p "$CONFIGURATION_BUILD_DIR/EXUpdates.bundle/Contents/Resources" 2>/dev/null || true
+          fi
           exit 0
           EOF2
-          chmod +x node_modules/expo-updates/scripts/create-manifest-ios.sh
+          chmod +x node_modules/expo-updates/scripts/create-updates-resources-ios.sh
 
       - name: Clean and generate iOS project
         script: |
@@ -246,13 +255,16 @@ workflows:
       - name: Install iOS dependencies
         script: |
           cd ios
-          # Ensure CocoaPods targets have SKIP_INSTALL=YES so archive doesn't fail as generic archive
+          # Disable expo-updates resource generation script phase and ensure SKIP_INSTALL=YES on Pods
           ruby -e '
             p = File.read("Podfile")
+            unless p.include?("$expo_updates_create_updates_resources")
+              p = "$expo_updates_create_updates_resources = false\n" + p
+            end
             unless p.include?("SKIP_INSTALL")
               p += "\npost_install do |installer|\n  installer.pods_project.targets.each do |target|\n    target.build_configurations.each do |config|\n      config.build_settings[\"SKIP_INSTALL\"] = \"YES\"\n    end\n  end\nend\n"
-              File.write("Podfile", p)
             end
+            File.write("Podfile", p)
           '
           pod install --repo-update
 
@@ -377,8 +389,8 @@ workflows:
 
   # ── Android workflows ────────────────────────────────────────────────────────
 
-  tmv-android-build:
-    name: TMV Android Build
+  vplex-android-build:
+    name: vplex Android Build
     environment:
       node: 20
       java: 17
@@ -522,8 +534,8 @@ workflows:
       - "*.aab"
       - android/app/build/outputs/**/*
 
-  tmv-android-dev:
-    name: TMV Android Development Build
+  vplex-android-dev:
+    name: vplex Android Development Build
     environment:
       node: 20
       java: 17
