@@ -17,13 +17,12 @@ import PosterList from '@/components/PosterList';
 import BottomSpacing from '@/components/BottomSpacing';
 import PosterCarousel from '@/components/PosterCarousel';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { isHapticsSupported } from '@/utils/platform';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/contexts/ThemeContext';
-import { subscriptionService } from '@/services/SubscriptionService';
 import {
   useTamilMVCatalog,
   useTamilMVRecentlyAdded,
@@ -33,12 +32,15 @@ import {
   CATEGORY_LABELS,
   GroupedItem,
   autoDetectTamilMVDomain,
+  useTamilMVEnabled,
+  setTamilMVEnabled,
   TorrentItem,
 } from '@/hooks/useTamilMv';
 import PaginatedCategoryView from '@/components/PaginatedCategoryView';
 import ManualDomainBrowserModal from '@/components/ManualDomainBrowserModal';
 import { addonService } from '@/services/AddonService';
 import { tmdbService } from '@/services/TmdbService';
+import { subscriptionService } from '@/services/SubscriptionService';
 
 interface FilterItem {
   key: Language;
@@ -62,22 +64,20 @@ const LANGUAGE_FILTERS: FilterItem[] = [
 export default function HomeScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const [language, setLanguage] = useState<Language>('tamil');
   const [userProfile, setUserProfile] = useState<{ username?: string; email?: string }>(() => {
-    const st = subscriptionService.getState();
-    return { username: st.username, email: st.email };
+    const s = subscriptionService.getState();
+    return { username: s.username, email: s.email };
   });
 
   useEffect(() => {
-    subscriptionService.ensureInitialized().then(() => {
-      const st = subscriptionService.getState();
-      setUserProfile({ username: st.username, email: st.email });
-    });
-    return subscriptionService.subscribe(() => {
-      const st = subscriptionService.getState();
-      setUserProfile({ username: st.username, email: st.email });
-    });
+    const syncProfile = () => {
+      const s = subscriptionService.getState();
+      setUserProfile({ username: s.username, email: s.email });
+    };
+    subscriptionService.ensureInitialized().then(syncProfile).catch(() => {});
+    return subscriptionService.subscribe(syncProfile);
   }, []);
+  const [language, setLanguage] = useState<Language>('tamil');
   const [activeCategory, setActiveCategory] = useState<{
     category: Category;
     title: string;
@@ -102,6 +102,7 @@ export default function HomeScreen() {
     }
   }, [params.category, params.title, params.language]);
 
+  const tamilmvEnabled = useTamilMVEnabled();
   const { sections, loading, errors, refresh } = useTamilMVCatalog(language);
   const {
     groups: recentGroups,
@@ -125,13 +126,33 @@ export default function HomeScreen() {
     }[]
   >([]);
   const [addonLoading, setAddonLoading] = useState(false);
+  const [hasEnabledAddons, setHasEnabledAddons] = useState<boolean>(() => addonService.getEnabledAddons().length > 0);
+
+  const addonCarouselGroups = useMemo(() => {
+    if (tamilmvEnabled || addonSections.length === 0) return [];
+    const movieSecs = addonSections.filter((s) => s.type === 'movie');
+    const otherSecs = addonSections.filter((s) => s.type !== 'movie');
+    const ordered = [...movieSecs, ...otherSecs];
+    const seen = new Set<string>();
+    const result: GroupedItem[] = [];
+    for (const sec of ordered) {
+      for (const g of sec.groups) {
+        const key = (g.name || '').toLowerCase().trim();
+        if (!key || seen.has(key)) continue;
+        seen.add(key);
+        result.push({ ...g, type: sec.type } as GroupedItem);
+        if (result.length >= 10) return result;
+      }
+    }
+    return result;
+  }, [tamilmvEnabled, addonSections]);
 
   useEffect(() => {
-    if (!loading && !recentLoading && !addonLoading && errors.length > 0 && sections.length === 0 && recentGroups.length === 0 && addonSections.length === 0 && !domainModalDismissed) {
+    if (tamilmvEnabled && !loading && !recentLoading && !addonLoading && errors.length > 0 && sections.length === 0 && recentGroups.length === 0 && addonSections.length === 0 && !domainModalDismissed) {
       setDetectErrorText(null);
       setDomainModalVisible(true);
     }
-  }, [loading, recentLoading, addonLoading, errors.length, sections.length, recentGroups.length, addonSections.length, domainModalDismissed]);
+  }, [tamilmvEnabled, loading, recentLoading, addonLoading, errors.length, sections.length, recentGroups.length, addonSections.length, domainModalDismissed]);
 
   const handleAutoDetectDomain = useCallback(async () => {
     if (await isHapticsSupported()) {
@@ -163,22 +184,12 @@ export default function HomeScreen() {
   const loadAddonSections = useCallback(async (targetLang: Language) => {
     setAddonLoading(true);
     try {
-      const installed = addonService.getInstalledAddons();
-      const hasCinemeta = installed.some(
-        (a) => a.manifest?.id === 'com.linvo.cinemeta' || a.transportUrl.includes('cinemeta')
-      );
-      const hasTorrentio = installed.some(
-        (a) => a.manifest?.id === 'com.stremio.torrentio.addon' || a.transportUrl.includes('torrentio')
-      );
-      const hasMediaFusion = installed.some(
-        (a) => a.manifest?.id === 'org.elfhosted.mediafusion' || a.transportUrl.includes('mediafusion')
-      );
-
-      await Promise.all([
-        !hasCinemeta ? addonService.installAddon('https://v3-cinemeta.strem.io/manifest.json', true).catch(() => {}) : Promise.resolve(),
-        !hasTorrentio ? addonService.installAddon('https://torrentio.strem.fun/manifest.json', true).catch(() => {}) : Promise.resolve(),
-        !hasMediaFusion ? addonService.installAddon('https://mediafusion.elfhosted.com/manifest.json', true).catch(() => {}) : Promise.resolve(),
-      ]);
+      const enabled = addonService.getEnabledAddons();
+      setHasEnabledAddons(enabled.length > 0);
+      if (enabled.length === 0) {
+        setAddonSections([]);
+        return;
+      }
 
       const LANG_ISO: Record<Language, string> = {
         tamil: 'ta',
@@ -255,7 +266,6 @@ export default function HomeScreen() {
       }
 
       // Also load enabled Stremio addon catalogs (Cinemeta / configured MediaFusion / etc.)
-      const enabled = addonService.getEnabledAddons();
       const catalogs = addonService.getAvailableCatalogs();
       const langRegex = new RegExp(targetLang, 'i');
       const langMatches = catalogs.filter(
@@ -405,24 +415,21 @@ export default function HomeScreen() {
               </View>
             )}
           </View>
-          {Boolean(userProfile.username) && (
-            <Image
-              source={require('@/assets/images/developer_profile.jpg')}
-              style={[styles.topUserAvatarImg, { borderColor: '#FFB800' }]}
-              resizeMode="cover"
-            />
-          )}
         </View>
-        <PosterCarousel
-          filter={language}
-          onItemPress={handleCarouselItemPress}
-          autoPlay={true}
-          autoPlayInterval={6000}
-        />
 
-        <View style={styles.contentContainer}>
+        {(tamilmvEnabled || addonCarouselGroups.length > 0) && (
+          <PosterCarousel
+            filter={language}
+            customGroups={tamilmvEnabled ? undefined : addonCarouselGroups}
+            onItemPress={handleCarouselItemPress}
+            autoPlay={true}
+            autoPlayInterval={6000}
+          />
+        )}
+
+        <View style={[styles.contentContainer, !tamilmvEnabled && addonCarouselGroups.length === 0 && { paddingTop: insets.top + 64 }]}>
           {/* Error state */}
-          {!loading && errors.length > 0 && sections.length === 0 && addonSections.length === 0 && (
+          {tamilmvEnabled && !loading && errors.length > 0 && sections.length === 0 && addonSections.length === 0 && (
             <View style={styles.errorContainer}>
               <Text style={styles.errorText}>Failed to load feed</Text>
               <TouchableOpacity style={styles.retryButton} onPress={refresh}>
@@ -447,6 +454,8 @@ export default function HomeScreen() {
       </View>
     ),
     [
+      tamilmvEnabled,
+      addonCarouselGroups,
       language,
       handleCarouselItemPress,
       loading,
@@ -493,25 +502,132 @@ export default function HomeScreen() {
         ListHeaderComponent={listHeader}
         ListFooterComponent={
           <View>
-            {addonSections.map((sec) => (
-              <PosterList
-                key={`addon-${language}-${sec.id}`}
-                groups={sec.groups}
-                title={sec.title}
-                type={sec.type}
-                language={language}
-                category={sec.type === 'series' ? 'series' : 'recentlyadded'}
-                onSeeAll={(cat, catTitle, catLang) =>
-                  setActiveCategory({
-                    category: cat,
-                    title: catTitle,
-                    language: catLang,
-                    initialGroups: sec.groups,
-                    customLoadPage: sec.loadPage,
-                  })
-                }
-              />
-            ))}
+            {addonSections.length > 0 ? (
+              <>
+                <View style={styles.addonsSectionHeader}>
+                  <View style={[styles.addonsSectionIconWrap, { backgroundColor: theme.primary + "22" }]}>
+                    <Ionicons name="extension-puzzle-outline" size={18} color={theme.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.addonsSectionTitle}>Addons</Text>
+                    <Text style={styles.addonsSectionSubtitle}>Streaming via enabled addons</Text>
+                  </View>
+                </View>
+                {addonSections.map((sec) => (
+                  <PosterList
+                    key={`addon-${language}-${sec.id}`}
+                    groups={sec.groups}
+                    title={sec.title}
+                    type={sec.type}
+                    language={language}
+                    category={sec.type === 'series' ? 'series' : 'recentlyadded'}
+                    onSeeAll={(cat, catTitle, catLang) =>
+                      setActiveCategory({
+                        category: cat,
+                        title: catTitle,
+                        language: catLang,
+                        initialGroups: sec.groups,
+                        customLoadPage: sec.loadPage,
+                      })
+                    }
+                  />
+                ))}
+              </>
+            ) : !tamilmvEnabled && !hasEnabledAddons && !addonLoading ? (
+              <View style={styles.wizardEmptyCard}>
+                <View style={[styles.wizardBadgePill, { borderColor: theme.primary + "44", backgroundColor: theme.primary + "18" }]}>
+                  <Ionicons name="sparkles" size={12} color={theme.primary} />
+                  <Text style={[styles.wizardBadgeText, { color: theme.primary }]}>NO SOURCES ACTIVE</Text>
+                </View>
+
+                <View style={[styles.wizardHeroCircle, { backgroundColor: theme.primary + "1A", borderColor: theme.primary + "40" }]}>
+                  <Ionicons name="film-outline" size={32} color={theme.primary} />
+                </View>
+
+                <Text style={styles.wizardTitle}>Enable a Source to Stream</Text>
+                <Text style={styles.wizardSubtitle}>
+                  Both Tamil Rockers and Addons are currently disabled. Enable at least one source to discover & stream movies.
+                </Text>
+
+                <View style={styles.wizardFeatureList}>
+                  <View style={styles.wizardFeatureRow}>
+                    <View style={[styles.wizardFeatureIcon, { backgroundColor: "rgba(255, 184, 0, 0.14)" }]}>
+                      <Ionicons name="flash" size={16} color="#FFB800" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.wizardFeatureTitle}>Tamil Rockers</Text>
+                      <Text style={styles.wizardFeatureDesc}>Fast regional & international torrent catalogs</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.wizardFeatureRow}>
+                    <View style={[styles.wizardFeatureIcon, { backgroundColor: "rgba(56, 189, 248, 0.14)" }]}>
+                      <Ionicons name="extension-puzzle" size={16} color="#38BDF8" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.wizardFeatureTitle}>Stremio Addons</Text>
+                      <Text style={styles.wizardFeatureDesc}>Torrentio, MediaFusion, TPB+ & custom manifests</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  style={{ width: "100%" }}
+                  onPress={async () => {
+                    if (await isHapticsSupported()) {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    }
+                    setTamilMVEnabled(true);
+                  }}
+                >
+                  <LinearGradient
+                    colors={[theme.primary, "#7C3AED"]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.wizardPrimaryBtn}
+                  >
+                    <Ionicons name="power" size={16} color="#fff" style={{ marginRight: 7 }} />
+                    <Text style={styles.wizardPrimaryBtnText}>Enable Tamil Rockers</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  style={styles.wizardSecondaryBtn}
+                  onPress={() => router.push('/settings/addons')}
+                >
+                  <Ionicons name="extension-puzzle-outline" size={15} color="#fff" style={{ marginRight: 7 }} />
+                  <Text style={styles.wizardSecondaryBtnText}>Enable / Install Addons</Text>
+                </TouchableOpacity>
+              </View>
+            ) : !hasEnabledAddons && !addonLoading ? (
+              <View style={styles.addonsDisabledWrap}>
+                <View style={styles.addonsSectionHeader}>
+                  <View style={[styles.addonsSectionIconWrap, { backgroundColor: theme.primary + "22" }]}>
+                    <Ionicons name="extension-puzzle-outline" size={18} color={theme.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.addonsSectionTitle}>Addons</Text>
+                  </View>
+                  <View style={styles.addonsDisabledPill}>
+                    <Text style={styles.addonsDisabledPillText}>Addons disabled</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.addonsDisabledBanner}
+                  activeOpacity={0.8}
+                  onPress={() => router.push('/settings/addons')}
+                >
+                  <Text style={styles.addonsDisabledText}>
+                    All the addons are disabled now. If you want more recommended movies then enable/install the addons as well.
+                  </Text>
+                  <Text style={[styles.addonsDisabledAction, { color: theme.primary }]}>
+                    Open Addons Settings →
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
             <BottomSpacing space={100} />
           </View>
         }
@@ -732,6 +848,180 @@ const styles = StyleSheet.create({
   domainModalSecondaryText: {
     color: '#ffffff',
     fontSize: 12.5,
+    fontWeight: '600',
+  },
+  addonsSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 18,
+    marginTop: 18,
+    marginBottom: 4,
+  },
+  addonsSectionIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addonsSectionTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  addonsSectionSubtitle: {
+    color: '#8E8E93',
+    fontSize: 12,
+    fontWeight: '500',
+    marginTop: 1,
+  },
+  addonsDisabledWrap: {
+    marginBottom: 8,
+  },
+  addonsDisabledPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+  },
+  addonsDisabledPillText: {
+    color: 'rgba(255, 255, 255, 0.68)',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  addonsDisabledBanner: {
+    marginHorizontal: 18,
+    marginTop: 10,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  addonsDisabledText: {
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  addonsDisabledAction: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  wizardEmptyCard: {
+    marginHorizontal: 18,
+    marginTop: 18,
+    padding: 22,
+    borderRadius: 24,
+    backgroundColor: '#13131A',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    alignItems: 'center',
+  },
+  wizardBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 20,
+    borderWidth: 1,
+    marginBottom: 16,
+  },
+  wizardBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  wizardHeroCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  wizardTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  wizardSubtitle: {
+    color: 'rgba(255, 255, 255, 0.65)',
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  wizardFeatureList: {
+    width: '100%',
+    gap: 10,
+    marginBottom: 18,
+  },
+  wizardFeatureRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  wizardFeatureIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  wizardFeatureTitle: {
+    color: '#ffffff',
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  wizardFeatureDesc: {
+    color: 'rgba(255, 255, 255, 0.55)',
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  wizardPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: 46,
+    borderRadius: 14,
+    marginBottom: 10,
+  },
+  wizardPrimaryBtnText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  wizardSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+  },
+  wizardSecondaryBtnText: {
+    color: '#ffffff',
+    fontSize: 13.5,
     fontWeight: '600',
   },
 });
