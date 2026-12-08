@@ -31,6 +31,7 @@ interface CarouselItem {
 
 interface CarouselProps {
     filter?: Language;
+    customGroups?: GroupedItem[];
     onItemPress?: (item: CarouselItem) => void;
     autoPlay?: boolean;
     autoPlayInterval?: number;
@@ -154,8 +155,8 @@ const CarouselSlideItem = ({
 // ??? Component ????????????????????????????????????????????????????????????????
 
 export default function PosterCarousel({
-
     filter = 'tamil',
+    customGroups,
     onItemPress,
     autoPlay = true,
     autoPlayInterval = 5000,
@@ -239,7 +240,7 @@ export default function PosterCarousel({
     // Fallback to TMDB language discovery when TamilMV returns no carousel items
     useEffect(() => {
         let isMounted = true;
-        if (tamilMvData.length > 0) return;
+        if (customGroups !== undefined || tamilMvData.length > 0) return;
 
         const iso = LANG_ISO_MAP[filter] || 'ta';
         setTmdbLoading(true);
@@ -303,12 +304,30 @@ export default function PosterCarousel({
         return () => {
             isMounted = false;
         };
-    }, [filter, tamilMvData.length]);
+    }, [filter, tamilMvData.length, customGroups]);
 
-    const data = tamilMvData.length > 0 ? tamilMvData : tmdbFallbackItems;
+    const customData: CarouselItem[] = useMemo(() => {
+        if (!customGroups || customGroups.length === 0) return [];
+        const seen = new Set<string>();
+        const list: CarouselItem[] = [];
+        for (const g of customGroups) {
+            const item = pickItemFromGroup(g, (g as any).type || 'movie');
+            if (!item) continue;
+            const key = (item.title || '').toLowerCase().trim();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            list.push(item);
+            if (list.length >= 10) break;
+        }
+        return list;
+    }, [customGroups]);
+
+    const data = customGroups !== undefined ? customData : (tamilMvData.length > 0 ? tamilMvData : tmdbFallbackItems);
     const loading =
-        data.length === 0 &&
-        ((topLoading && moviesLoading) || (!topReleasesGroups.length && moviesLoading) || tmdbLoading);
+        customGroups !== undefined
+            ? false
+            : data.length === 0 &&
+              ((topLoading && moviesLoading) || (!topReleasesGroups.length && moviesLoading) || tmdbLoading);
 
     useEffect(() => {
         setActiveIndex(0);

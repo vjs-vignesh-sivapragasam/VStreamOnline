@@ -1094,6 +1094,72 @@ const TorrentDetails = () => {
     };
   }, [allItems, isLoadingVariants, isTmdbLoading, hasCompletedDownload, isSeries, seasonEpisodes.length, title]);
 
+  const rawRecList = useMemo(() => {
+    if (tmdbData?.recommended && tmdbData.recommended.length > 0) return tmdbData.recommended;
+    return tmdbData?.similar || [];
+  }, [tmdbData?.recommended, tmdbData?.similar]);
+
+  const [playableRecMap, setPlayableRecMap] = useState<Record<number, boolean>>({});
+  const [isCheckingRecPlayability, setIsCheckingRecPlayability] = useState<boolean>(false);
+  const [hasEnabledStreamAddons, setHasEnabledStreamAddons] = useState<boolean>(() =>
+    addonService.getEnabledAddons().some((a) => addonService.hasResource(a, 'stream'))
+  );
+
+  useEffect(() => {
+    return addonService.subscribe(() => {
+      setHasEnabledStreamAddons(
+        addonService.getEnabledAddons().some((a) => addonService.hasResource(a, 'stream'))
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPlayableRecMap({});
+    if (!hasEnabledStreamAddons || rawRecList.length === 0 || isSeries) {
+      setIsCheckingRecPlayability(false);
+      return;
+    }
+
+    const candidates = rawRecList.slice(0, 10);
+    setIsCheckingRecPlayability(true);
+
+    const checkOne = async (rec: typeof candidates[number]) => {
+      try {
+        const info = await Promise.race([
+          tmdbService.getMovieFullInfo(rec.title, rec.year || undefined, 'movie').catch(() => null),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+        ]);
+        if (cancelled || !info?.imdbId) return;
+        const streams = await Promise.race([
+          addonService.fetchStreamsForMedia('movie', info.imdbId).catch(() => []),
+          new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 5000)),
+        ]);
+        if (cancelled || !streams || streams.length === 0) return;
+        const hasPlayableStream = streams.some((st: any) => {
+          if (!st.infoHash && !st.url) return false;
+          if (st.url) return true;
+          const txt = `${st.title || ''} ${st.name || ''}`;
+          const m = txt.match(/(?:\uD83D\uDC64|seeds?:|seeders?:|\bS:)\s*(\d+)/i);
+          return !m || parseInt(m[1], 10) >= 5;
+        });
+        if (!cancelled && hasPlayableStream) {
+          setPlayableRecMap((prev) => ({ ...prev, [rec.id]: true }));
+        }
+      } catch {}
+    };
+
+    (async () => {
+      for (let i = 0; i < candidates.length; i += 3) {
+        if (cancelled) break;
+        await Promise.all(candidates.slice(i, i + 3).map(checkOne));
+      }
+      if (!cancelled) setIsCheckingRecPlayability(false);
+    })();
+
+    return () => { cancelled = true; };
+  }, [rawRecList, isSeries, hasEnabledStreamAddons]);
+
   const formattedDate = publishDate
     ? new Date(publishDate).toLocaleDateString('en-US', {
       year: 'numeric',
@@ -2011,11 +2077,39 @@ const TorrentDetails = () => {
 
         {/* ?? Section: Recommended Movies ?? */}
         {(() => {
-          const recList =
-            tmdbData?.recommended && tmdbData.recommended.length > 0
-              ? tmdbData.recommended
-              : tmdbData?.similar || [];
-          if (recList.length === 0) return null;
+          const recList = rawRecList.filter((item) => Boolean(playableRecMap[item.id]));
+          if (!hasEnabledStreamAddons && !isSeries) {
+            return (
+              <View style={styles.section}>
+                <View style={styles.recHeaderRow}>
+                  <Text style={[styles.sectionTitle, styles.recSectionTitle]}>
+                    Recommended Movies
+                  </Text>
+                  <View style={styles.recTagPill}>
+                    <Text style={styles.recTagText}>Addons disabled</Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.recDisabledBanner}
+                  activeOpacity={0.8}
+                  onPress={() => router.push('/settings/addons')}
+                >
+                  <View style={[styles.recDisabledIconWrap, { backgroundColor: theme.primary + "22" }]}>
+                    <Ionicons name="extension-puzzle-outline" size={18} color={theme.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.recDisabledText}>
+                      All the addons are disabled now. If you want more recommended movies then enable/install the addons as well.
+                    </Text>
+                    <Text style={[styles.recDisabledAction, { color: theme.primary }]}>
+                      Open Addons Settings →
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              </View>
+            );
+          }
+          if (recList.length === 0 && !isCheckingRecPlayability) return null;
           return (
             <View style={styles.section}>
               <View style={styles.recHeaderRow}>
@@ -2023,9 +2117,17 @@ const TorrentDetails = () => {
                   {isSeries ? 'Recommended Series' : 'Recommended Movies'}
                 </Text>
                 <View style={styles.recTagPill}>
-                  <Text style={styles.recTagText}>Streaming may be unavailable • Download via torrent peers</Text>
+                  <Text style={styles.recTagText}>
+                    {isCheckingRecPlayability ? 'Checking playable addons...' : 'Playable via addons'}
+                  </Text>
                 </View>
               </View>
+              {recList.length === 0 && isCheckingRecPlayability ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14 }}>
+                  <ActivityIndicator size="small" color={theme.primary} />
+                  <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>Finding playable recommendations...</Text>
+                </View>
+              ) : (
               <FlatList
                 data={recList}
                 keyExtractor={(item) => `rec-${item.id}`}
@@ -2085,6 +2187,7 @@ const TorrentDetails = () => {
                   </TouchableOpacity>
                 )}
               />
+              )}
             </View>
           );
         })()}
@@ -3556,6 +3659,34 @@ const styles = StyleSheet.create({
     color: 'rgba(255, 255, 255, 0.68)',
     fontSize: 10.5,
     fontWeight: '600',
+  },
+  recDisabledBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+  },
+  recDisabledIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recDisabledText: {
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '500',
+  },
+  recDisabledAction: {
+    fontSize: 12,
+    fontWeight: '700',
+    marginTop: 6,
   },
   streamHealthBadge: {
     flexDirection: 'row',
