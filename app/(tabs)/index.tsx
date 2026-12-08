@@ -407,8 +407,8 @@ export default function HomeScreen() {
           </View>
           {Boolean(userProfile.username) && (
             <Image
-              source={require('@/assets/images/user_avatar.jpg')}
-              style={[styles.topUserAvatarImg, { borderColor: theme.primary }]}
+              source={require('@/assets/images/developer_profile.jpg')}
+              style={[styles.topUserAvatarImg, { borderColor: '#FFB800' }]}
               resizeMode="cover"
             />
           )}
