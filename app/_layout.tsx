@@ -227,6 +227,7 @@ function RootLayoutNav() {
                 headerTransparent: true,
                 headerBackground: InvisibleHeaderBackground,
                 contentStyle: { backgroundColor: '#000000' },
+                gestureEnabled: false,
               }}
             />
             <Stack.Screen

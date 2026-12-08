@@ -180,3 +180,35 @@ if (fs.existsSync(expoRouterUseScreensPath)) {
     console.log('ℹ️ expo-router useScreens.js already patched');
   }
 }
+
+// ?? 6. Patch react-native-volume-manager VolumeManager.m (ensure hiddenVolumeView slider in window updates system volume) ??
+const volumeManagerMPath = path.join(
+  rootDir,
+  'node_modules',
+  'react-native-volume-manager',
+  'ios',
+  'VolumeManager.m'
+);
+
+if (fs.existsSync(volumeManagerMPath)) {
+  let vmContent = fs.readFileSync(volumeManagerMPath, 'utf8');
+  const target = 'strongSelf->customVolumeView.volumeSlider.value = val;';
+  if (vmContent.includes(target) && !vmContent.includes('hiddenVolumeView subviews')) {
+    const replacement = `if (strongSelf->hiddenVolumeView) {
+        if (![strongSelf->hiddenVolumeView superview]) {
+          UIWindow *window = [strongSelf getAppropriateWindow];
+          [window addSubview:strongSelf->hiddenVolumeView];
+        }
+        for (UIView *view in [strongSelf->hiddenVolumeView subviews]) {
+          if ([view isKindOfClass:[UISlider class]]) {
+            ((UISlider *)view).value = val;
+            break;
+          }
+        }
+      }
+      strongSelf->customVolumeView.volumeSlider.value = val;`;
+    vmContent = vmContent.replace(target, replacement);
+    fs.writeFileSync(volumeManagerMPath, vmContent, 'utf8');
+    console.log('? Patched react-native-volume-manager VolumeManager.m');
+  }
+}

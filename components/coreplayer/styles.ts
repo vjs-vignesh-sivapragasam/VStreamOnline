@@ -94,6 +94,26 @@ export const styles = StyleSheet.create({
         marginLeft: 12,
     },
 
+    topControlPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4,
+        paddingHorizontal: 10,
+        paddingVertical: 6,
+        marginLeft: 8,
+        borderRadius: 16,
+        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.2)',
+    },
+
+    topControlPillText: {
+        color: '#FFFFFF',
+        fontSize: 12,
+        fontWeight: '600',
+        maxWidth: 64,
+    },
+
     // Center Controls
     centerControls: {
         position: 'absolute',

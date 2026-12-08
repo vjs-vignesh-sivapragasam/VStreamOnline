@@ -28,8 +28,14 @@ import {
     ContentFitLabel,
     SubtitlePosition,
     ErrorDisplay,
-    ExtendedMediaPlayerProps
+    ExtendedMediaPlayerProps,
+    getResolutionLabel,
+    getAudioTrackLabel,
+    findPreferredAudioTrackIndex
 } from "../coreplayer";
+import { PlayerGesturesOverlay } from "../coreplayer/PlayerGesturesOverlay";
+import { ResolutionPickerModal } from "../coreplayer/ResolutionPickerModal";
+import { AudioPickerModal } from "../coreplayer/AudioPickerModal";
 import { View, Text } from "../Themed";
 
 
@@ -113,6 +119,14 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     const effectiveBufferPct = isLocalFile ? undefined : (isTorrent ? torrentBufferProgress : undefined);
     const [selectedAudioTrack, setSelectedAudioTrack] = useState<number>(-1);
     const [selectedTextTrack, setSelectedTextTrack] = useState<number>(-1);
+    const [brightness, setBrightness] = useState<number>(1.0);
+    const [volume, setVolume] = useState<number>(1.0);
+    const [showResolutionModal, setShowResolutionModal] = useState<boolean>(false);
+    const [showAudioModal, setShowAudioModal] = useState<boolean>(false);
+    const handleGestureVolumeChange = useCallback((nextVolume: number) => {
+        setVolume(nextVolume);
+        settings.setIsMuted(nextVolume <= 0.02);
+    }, [settings]);
     const [isFullscreen, setIsFullscreen] = useState(false);
 
     // Restore progress
@@ -220,8 +234,9 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         if (data.audioTracks && Array.isArray(data.audioTracks) && data.audioTracks.length > 0) {
             setAvailableAudioTracks(data.audioTracks);
             if (selectedAudioTrack === -1) {
-                setSelectedAudioTrack(0);
-                settings.setSelectedAudioTrack(0);
+                const preferredIdx = findPreferredAudioTrackIndex(data.audioTracks, 'tamil');
+                setSelectedAudioTrack(preferredIdx);
+                settings.setSelectedAudioTrack(preferredIdx);
             }
         }
 
@@ -234,8 +249,9 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         if (data.audioTracks && Array.isArray(data.audioTracks) && data.audioTracks.length > 0) {
             setAvailableAudioTracks(data.audioTracks);
             if (selectedAudioTrack === -1) {
-                setSelectedAudioTrack(0);
-                settings.setSelectedAudioTrack(0);
+                const preferredIdx = findPreferredAudioTrackIndex(data.audioTracks, 'tamil');
+                setSelectedAudioTrack(preferredIdx);
+                settings.setSelectedAudioTrack(preferredIdx);
             }
         }
     }, [selectedAudioTrack, settings]);
@@ -653,7 +669,14 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 bufferText={isTorrent && !isLocalFile ? torrentBufferText : undefined}
             />
 
-            <TouchableOpacity style={styles.touchArea} activeOpacity={1} onPress={handleOverlayPress} />
+            <PlayerGesturesOverlay
+                onSingleTap={handleOverlayPress}
+                onDoubleTapSeek={skipTime}
+                brightness={brightness}
+                onBrightnessChange={setBrightness}
+                volume={settings.isMuted ? 0 : volume}
+                onVolumeChange={handleGestureVolumeChange}
+            />
 
             {uiState.showControls && (
                 <Animated.View style={[styles.controlsOverlay, { opacity: controlsOpacity }]} pointerEvents="box-none">
@@ -668,23 +691,18 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
 
                         <View style={styles.topRightControls}>
                             {streams.length > 0 && (
-                                <MenuWrapper
-                                    style={{ zIndex: 1000 }}
-                                    ref={streamMenuRef}
-                                    title="Select Stream"
-                                    onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                    actions={streamActions}
-                                    shouldOpenOnLongPress={false}
-                                    themeVariant="dark"
-                                    onOpenMenu={handleMenuOpen}
-                                    onCloseMenu={handleMenuClose}
+                                <TouchableOpacity
+                                    style={styles.topControlPill}
+                                    onPress={() => {
+                                        handleMenuOpen();
+                                        setShowResolutionModal(true);
+                                    }}
                                 >
-                                    <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                        if (Platform.OS === 'android') streamMenuRef.current?.show();
-                                    }}>
-                                        <MaterialIcons name="ondemand-video" size={24} color="white" />
-                                    </TouchableOpacity>
-                                </MenuWrapper>
+                                    <MaterialIcons name="hd" size={18} color="#FFB800" />
+                                    <Text style={styles.topControlPillText} numberOfLines={1}>
+                                        {getResolutionLabel(streams, currentStreamIndex)}
+                                    </Text>
+                                </TouchableOpacity>
                             )}
 
                             <TouchableOpacity style={styles.controlButton} onPress={handleMuteToggle}>
@@ -700,23 +718,18 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                             )}
 
                             {availableAudioTracks.length > 0 && (
-                                <MenuWrapper
-                                    style={{ zIndex: 1000 }}
-                                    title="Audio Track"
-                                    ref={audioMenuRef}
-                                    onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                    actions={audioActions}
-                                    shouldOpenOnLongPress={false}
-                                    themeVariant="dark"
-                                    onOpenMenu={handleMenuOpen}
-                                    onCloseMenu={handleMenuClose}
+                                <TouchableOpacity
+                                    style={styles.topControlPill}
+                                    onPress={() => {
+                                        handleMenuOpen();
+                                        setShowAudioModal(true);
+                                    }}
                                 >
-                                    <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                        if (Platform.OS === 'android') audioMenuRef.current?.show();
-                                    }}>
-                                        <MaterialIcons name="multitrack-audio" size={24} color="white" />
-                                    </TouchableOpacity>
-                                </MenuWrapper>
+                                    <MaterialIcons name="multitrack-audio" size={18} color="#FFB800" />
+                                    <Text style={styles.topControlPillText} numberOfLines={1}>
+                                        {getAudioTrackLabel(availableAudioTracks, selectedAudioTrack)}
+                                    </Text>
+                                </TouchableOpacity>
                             )}
 
                             {availableTextTracks.length > 0 && (
@@ -788,6 +801,28 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 show={showContentFitLabel}
                 contentFit={contentFit}
                 opacity={contentFitLabelOpacity}
+            />
+
+            <AudioPickerModal
+                visible={showAudioModal}
+                audioTracks={availableAudioTracks}
+                selectedTrackId={selectedAudioTrack}
+                onSelectTrack={handleAudioSelect}
+                onClose={() => {
+                    setShowAudioModal(false);
+                    handleMenuClose();
+                }}
+            />
+
+            <ResolutionPickerModal
+                visible={showResolutionModal}
+                streams={streams}
+                currentStreamIndex={currentStreamIndex}
+                onSelectStream={handleStreamSelect}
+                onClose={() => {
+                    setShowResolutionModal(false);
+                    handleMenuClose();
+                }}
             />
         </View>
     );

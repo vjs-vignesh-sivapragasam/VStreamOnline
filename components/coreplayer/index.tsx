@@ -207,27 +207,6 @@ export const buildSettingsActions = (
 ): MenuAction[] => {
     const actions: MenuAction[] = [];
 
-    // Quality selection submenu if multiple streams/qualities are available
-    if (streams && streams.length > 0) {
-        const qualityActions = streams.map((s, index) => {
-            const isSelected = index === currentStreamIndex;
-            return {
-                id: `stream-${index}`,
-                title: s.name || s.title || `Quality ${index + 1}`,
-                state: isSelected ? ('on' as const) : undefined,
-                titleColor: isSelected ? '#007AFF' : '#FFFFFF',
-            };
-        });
-
-        actions.push({
-            id: 'settings-quality',
-            title: 'Video Quality',
-            image: Platform.select({ ios: 'slider.horizontal.3', default: undefined }),
-            imageColor: '#ffffff',
-            subactions: qualityActions,
-        });
-    }
-
     // Playback Speed submenu
     const speedActions = CONSTANTS.PLAYBACK_SPEEDS.map(speed => ({
         id: `speed-${speed}`,
@@ -325,31 +304,77 @@ export const buildSubtitleActions = (
     ];
 };
 
+const LANGUAGE_NAMES: Record<string, string> = {
+    en: 'English', eng: 'English',
+    ta: 'Tamil', tam: 'Tamil',
+    hi: 'Hindi', hin: 'Hindi',
+    te: 'Telugu', tel: 'Telugu',
+    ml: 'Malayalam', mal: 'Malayalam',
+    kn: 'Kannada', kan: 'Kannada',
+    ja: 'Japanese', jpn: 'Japanese',
+    ko: 'Korean', kor: 'Korean',
+    es: 'Spanish', spa: 'Spanish',
+    fr: 'French', fre: 'French', fra: 'French',
+    de: 'German', ger: 'German', deu: 'German',
+    it: 'Italian', ita: 'Italian',
+    pt: 'Portuguese', por: 'Portuguese',
+    ru: 'Russian', rus: 'Russian',
+    zh: 'Chinese', chi: 'Chinese', zho: 'Chinese',
+    ar: 'Arabic', ara: 'Arabic',
+    und: 'Default',
+};
+
+const formatStreamOption = (stream: Stream, index: number): { title: string; subtitle?: string } => {
+    const name = stream.name || '';
+    const desc = stream.title || stream.description || '';
+    const quality = extractQuality(name, desc);
+    const size = extractSize(desc);
+    const hdr = extractHDR(desc);
+    const audioCodec = extractAudioCodec(desc);
+    const videoCodec = extractVideoCodec(desc);
+
+    const titleParts: string[] = [];
+    if (quality) titleParts.push(quality);
+    if (hdr) titleParts.push(hdr);
+    if (size) titleParts.push(size);
+
+    const subtitleParts: string[] = [];
+    if (videoCodec) subtitleParts.push(videoCodec);
+    if (audioCodec) subtitleParts.push(audioCodec);
+
+    return {
+        title: titleParts.length > 0 ? titleParts.join(' ? ') : `Quality ${index + 1}`,
+        subtitle: subtitleParts.length > 0 ? subtitleParts.join(' ? ') : undefined,
+    };
+};
+
+export const formatAudioTrackName = (track: any, index: number): string => {
+    const langRaw = (track.language || '').trim().toLowerCase();
+    if (langRaw && LANGUAGE_NAMES[langRaw]) {
+        return LANGUAGE_NAMES[langRaw];
+    }
+    const raw = (track.label || track.name || track.title || '')
+        .replace(/\[[^\]]*\]/g, '')
+        .replace(/\([^)]*\)/g, '')
+        .replace(/\b(aac|ac3|eac3|ddp?|dts(?:-hd)?|truehd|atmos|flac|mp3|opus|5\.1|7\.1|2\.0)\b/gi, '')
+        .replace(/[._-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    if (!raw) {
+        return langRaw ? langRaw.toUpperCase() : `Audio ${index + 1}`;
+    }
+    const lower = raw.toLowerCase();
+    if (LANGUAGE_NAMES[lower]) return LANGUAGE_NAMES[lower];
+    return raw.length > 18 ? `${raw.slice(0, 18).trim()}?` : raw;
+};
+
 export const buildStreamActions = (streams: Stream[], currentIndex: number): MenuAction[] => {
     return streams.map((stream, index) => {
-        const name = stream.name || "";
-        const title = stream.title || stream.description || "";
-        const quality = extractQuality(name, title);
-        const size = extractSize(title);
-        const source = extractSource(title);
-        const videoCodec = extractVideoCodec(title);
-        const audioCodec = extractAudioCodec(title);
-        const hdr = extractHDR(title);
-
-        const parts: string[] = [];
-        if (quality) parts.push(quality);
-        if (size) parts.push(size);
-        if (hdr) parts.push(hdr);
-        if (audioCodec) parts.push(audioCodec);
-        if (source) parts.push(source);
-        if (videoCodec) parts.push(videoCodec);
-
-        const displayName = parts.length > 0 ? parts.join(" • ") : name;
-
+        const { title, subtitle } = formatStreamOption(stream, index);
         return {
             id: `stream-${index}`,
-            title: displayName,
-            subtitle: name,
+            title,
+            subtitle,
             titleColor: '#ffffff',
             image: Platform.select({ ios: 'play.circle', default: undefined }),
             imageColor: '#ffffff',
@@ -360,12 +385,43 @@ export const buildStreamActions = (streams: Stream[], currentIndex: number): Men
 };
 
 export const buildAudioActions = (audioTracks: any[], selectedTrackId: number) => {
-    return audioTracks.map((track) => ({
+    return audioTracks.map((track, index) => ({
         id: `audio-${track.id}`,
-        title: track.label || track.name || `Track ${track.id}`,
+        title: formatAudioTrackName(track, index),
         state: selectedTrackId === track.id ? ('on' as const) : undefined,
         titleColor: selectedTrackId === track.id ? '#007AFF' : '#FFFFFF',
     }));
+};
+
+export const getResolutionLabel = (streams: Stream[], currentIndex: number): string => {
+    const active = streams[currentIndex];
+    if (!active) return 'Quality';
+    const quality = extractQuality(active.name || '', active.title || active.description || '');
+    return quality || 'Quality';
+};
+
+export const findPreferredAudioTrackIndex = (audioTracks: any[], preferred: string = 'tamil'): number => {
+    if (!audioTracks || audioTracks.length === 0) return -1;
+    const match = audioTracks.find((t) => {
+        const lang = (t.language || '').trim().toLowerCase();
+        const title = (t.title || t.label || t.name || '').trim().toLowerCase();
+        if (preferred === 'tamil') {
+            return lang === 'ta' || lang === 'tam' || lang === 'tamil' || title.includes('tamil');
+        }
+        return lang === preferred || title.includes(preferred);
+    });
+    if (match) return match.index ?? match.id ?? audioTracks.indexOf(match);
+    return audioTracks[0].index ?? audioTracks[0].id ?? 0;
+};
+
+export const getAudioTrackLabel = (audioTracks: any[], selectedTrackId: number): string => {
+    const idx = audioTracks.findIndex((t) => t.id === selectedTrackId || t.index === selectedTrackId);
+    const active = idx >= 0 ? audioTracks[idx] : audioTracks[0];
+    if (!active) return 'Audio';
+    const clean = formatAudioTrackName(active, idx >= 0 ? idx : 0);
+    if (clean.length <= 7) return clean;
+    const lang = (active.language || '').trim();
+    return lang ? lang.toUpperCase().slice(0, 3) : clean.slice(0, 6);
 };
 
 // ==================== COMPONENTS ====================
