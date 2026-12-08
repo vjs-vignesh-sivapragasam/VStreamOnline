@@ -113,6 +113,14 @@ export const POPULAR_ADDONS: {
     badge: 'Streams & Catalogs',
   },
   {
+    id: 'stremio.comet.fast',
+    name: 'Comet',
+    manifestUrl: 'https://comet.elfhosted.com/manifest.json',
+    description: 'Fast Stremio torrent/debrid stream scraper for movies and series.',
+    icon: 'rocket-outline',
+    badge: 'Streams',
+  },
+  {
     id: 'org.stremio.opensubtitlesv3',
     name: 'OpenSubtitles v3',
     manifestUrl: 'https://opensubtitles-v3.strem.io/manifest.json',
@@ -120,13 +128,26 @@ export const POPULAR_ADDONS: {
     icon: 'chatbubble-ellipses-outline',
     badge: 'Subtitles',
   },
+  {
+    id: 'com.stremio.thepiratebay.plus',
+    name: 'ThePirateBay+',
+    manifestUrl: 'https://thepiratebay-plus.strem.fun/manifest.json',
+    description: 'Fallback torrent stream scraper for popular movies and series.',
+    icon: 'compass-outline',
+    badge: 'Streams',
+  },
+  {
+    id: 'org.babybeamup.mediafusion.custom',
+    name: 'MediaFusion (Tamil)',
+    manifestUrl: 'https://882b9915d0fe-mediafusion.baby-beamup.club/manifest.json',
+    description: 'Configured MediaFusion instance for Tamil & regional movies.',
+    icon: 'film-outline',
+    badge: 'Streams & Catalogs',
+  },
 ];
 
 // Default addons pre-configured on first run
-const DEFAULT_PRESET_ADDONS: { manifestUrl: string }[] = [
-  { manifestUrl: 'https://v3-cinemeta.strem.io/manifest.json' },
-  { manifestUrl: 'https://torrentio.strem.fun/manifest.json' },
-];
+const DEFAULT_PRESET_ADDONS: { manifestUrl: string }[] = POPULAR_ADDONS.map((a) => ({ manifestUrl: a.manifestUrl }));
 
 // ─── Service Implementation ───────────────────────────────────────────────────
 
@@ -192,6 +213,10 @@ class AddonService {
           if (this.addons.length !== parsed.length) {
             storageService.setItem(StorageKeys.ADDONS_KEY, JSON.stringify(this.addons));
           }
+          if (!storageService.getItem('vplex_presets_seeded_v4')) {
+            storageService.setItem('vplex_presets_seeded_v4', '1');
+            void this.initializeDefaults();
+          }
           return this.addons;
         }
       }
@@ -208,7 +233,13 @@ class AddonService {
 
   private async initializeDefaults() {
     try {
+      storageService.setItem('vplex_presets_seeded_v4', '1');
       for (const preset of DEFAULT_PRESET_ADDONS) {
+        const normalized = this.cleanManifestUrl(preset.manifestUrl);
+        const alreadyInstalled = this.addons.some(
+          (a) => this.cleanManifestUrl(a.transportUrl) === normalized
+        );
+        if (alreadyInstalled) continue;
         try {
           await this.installAddon(preset.manifestUrl, true);
         } catch {}

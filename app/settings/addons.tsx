@@ -10,6 +10,8 @@ import {
   Switch,
   Alert,
   Platform,
+  Modal,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,19 +22,93 @@ import BottomSpacing from '@/components/BottomSpacing';
 import { useTheme } from '@/contexts/ThemeContext';
 import { router } from 'expo-router';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
+import { LinearGradient } from 'expo-linear-gradient';
 import {
   addonService,
   InstalledAddon,
   POPULAR_ADDONS,
 } from '@/services/AddonService';
 import { pingEmbeddedServer } from '@/utils/StremioServerManager';
+import { useTamilMVEnabled, setTamilMVEnabled } from '@/hooks/useTamilMv';
+
+interface SpecialtyBadge {
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  color: string;
+}
+
+function getAddonSpecialtyBadges(addon: InstalledAddon): SpecialtyBadge[] {
+  const id = (addon.manifest.id || '').toLowerCase();
+  const name = (addon.manifest.name || '').toLowerCase();
+  const url = (addon.transportUrl || '').toLowerCase();
+  const desc = (addon.manifest.description || '').toLowerCase();
+  const combined = `${id} ${name} ${url} ${desc}`;
+  const badges: SpecialtyBadge[] = [];
+
+  if (combined.includes('mediafusion')) {
+    badges.push({ label: 'Tamil & Indian Movies', icon: 'sparkles-outline', color: '#FFB800' });
+    badges.push({ label: 'Hollywood & Global', icon: 'globe-outline', color: '#38BDF8' });
+    badges.push({ label: 'Video Streams', icon: 'flash-outline', color: '#30d158' });
+    return badges;
+  }
+  if (combined.includes('torrentio')) {
+    badges.push({ label: 'Hollywood & Global', icon: 'globe-outline', color: '#38BDF8' });
+    badges.push({ label: '4K & HD Streams', icon: 'flash-outline', color: '#FFB800' });
+    return badges;
+  }
+  if (combined.includes('comet')) {
+    badges.push({ label: 'Hollywood & Global', icon: 'globe-outline', color: '#38BDF8' });
+    badges.push({ label: 'Fast Scraper', icon: 'rocket-outline', color: '#30d158' });
+    return badges;
+  }
+  if (combined.includes('piratebay') || combined.includes('tpb')) {
+    badges.push({ label: 'Hollywood & Popular', icon: 'compass-outline', color: '#38BDF8' });
+    badges.push({ label: 'Backup Streams', icon: 'flash-outline', color: '#FF9F0A' });
+    return badges;
+  }
+  if (combined.includes('cinemeta')) {
+    badges.push({ label: 'Movie & Series Info', icon: 'film-outline', color: '#A78BFA' });
+    badges.push({ label: 'Posters, Cast & Ratings', icon: 'star-outline', color: '#64d2ff' });
+    return badges;
+  }
+  if (combined.includes('opensubtitles') || (addonService.hasResource(addon, 'subtitles') && !addonService.hasResource(addon, 'stream'))) {
+    badges.push({ label: 'Subtitles (Tamil, English & More)', icon: 'chatbubble-ellipses-outline', color: '#ff375f' });
+    return badges;
+  }
+
+  if (combined.includes('tamil') || combined.includes('indian') || combined.includes('hindi')) {
+    badges.push({ label: 'Tamil & Regional', icon: 'sparkles-outline', color: '#FFB800' });
+  }
+  if (addonService.hasResource(addon, 'stream')) {
+    badges.push({ label: 'Video Streams', icon: 'flash-outline', color: '#30d158' });
+  }
+  if (addonService.hasResource(addon, 'catalog') || addonService.hasResource(addon, 'meta')) {
+    badges.push({ label: 'Movie Lists & Info', icon: 'film-outline', color: '#64d2ff' });
+  }
+  if (addonService.hasResource(addon, 'subtitles')) {
+    badges.push({ label: 'Subtitles', icon: 'chatbubble-ellipses-outline', color: '#ff375f' });
+  }
+  return badges;
+}
 
 export default function AddonSettingsScreen() {
   const { theme } = useTheme();
+  const tamilmvEnabled = useTamilMVEnabled();
   const [manifestUrl, setManifestUrl] = useState('');
   const [isInstalling, setIsInstalling] = useState(false);
   const [installedAddons, setInstalledAddons] = useState<InstalledAddon[]>([]);
   const [isServerOnline, setIsServerOnline] = useState<boolean | null>(null);
+  const [viewingManifestAddon, setViewingManifestAddon] = useState<InstalledAddon | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'url' | 'json' | null>(null);
+
+  const handleCopyText = useCallback(async (text: string, key: 'url' | 'json') => {
+    await Clipboard.setStringAsync(text);
+    if (await isHapticsSupported()) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000);
+  }, []);
 
   const loadData = useCallback(() => {
     const raw = addonService.getInstalledAddons();
@@ -117,8 +193,13 @@ export default function AddonSettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: '#07070B' }]}>
       <BlurGradientBackground />
+      <LinearGradient
+        colors={[`${theme.primary || '#FFB800'}26`, `${theme.primary || '#FFB800'}08`, 'transparent']}
+        style={styles.ambientGlow}
+        pointerEvents="none"
+      />
 
       {/* Header */}
       <View style={styles.header}>
@@ -143,23 +224,6 @@ export default function AddonSettingsScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Engine Status Banner */}
-        <View style={[styles.statusBanner, { backgroundColor: 'rgba(255, 255, 255, 0.04)', borderColor: theme.cardBorder }]}>
-          <View style={styles.statusRow}>
-            <View
-              style={[
-                styles.statusDot,
-                { backgroundColor: isServerOnline ? '#30d158' : '#ffd60a' },
-              ]}
-            />
-            <Text style={styles.statusTitle}>Streaming Engine (Port 11470)</Text>
-          </View>
-          <Text style={styles.statusDescription}>
-            {isServerOnline
-              ? 'Local torrent streaming engine is active and ready to stream addon media.'
-              : 'Streaming engine will start automatically when playback begins.'}
-          </Text>
-        </View>
 
         {/* Custom Addon Installer */}
         <View style={[styles.card, { backgroundColor: 'rgba(255, 255, 255, 0.04)', borderColor: theme.cardBorder }]}>
@@ -188,92 +252,70 @@ export default function AddonSettingsScreen() {
           </View>
 
           <TouchableOpacity
-            style={[
-              styles.installButton,
-              { backgroundColor: theme.primary },
-              isInstalling && { opacity: 0.8 },
-            ]}
+            style={[styles.installButtonWrap, isInstalling && { opacity: 0.8 }]}
             onPress={() => handleInstallCustom()}
             disabled={isInstalling}
-            activeOpacity={0.8}
+            activeOpacity={0.85}
           >
-            {isInstalling ? (
-              <ActivityIndicator size="small" color="#ffffff" style={{ marginRight: 8 }} />
-            ) : (
-              <Ionicons name="download-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-            )}
-            <Text style={styles.installButtonText}>
-              {isInstalling ? 'Validating Addon…' : 'Install Addon'}
-            </Text>
+            <LinearGradient
+              colors={[theme.primary || '#FFB800', '#FF8A00']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.installButton}
+            >
+              {isInstalling ? (
+                <ActivityIndicator size="small" color="#09090B" style={{ marginRight: 8 }} />
+              ) : (
+                <Ionicons name="rocket-outline" size={18} color="#09090B" style={{ marginRight: 6 }} />
+              )}
+              <Text style={styles.installButtonText}>
+                {isInstalling ? 'Validating Addon...' : 'Install Addon'}
+              </Text>
+            </LinearGradient>
           </TouchableOpacity>
         </View>
 
-        {/* Popular / Recommended Addons */}
+        {/* Built-in Source */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Featured Addons</Text>
-          <Text style={styles.sectionSubtitle}>1-tap install community presets</Text>
+          <Text style={styles.sectionTitle}>Built-in Source</Text>
+          <Text style={styles.sectionSubtitle}>Toggle primary Tamil Rockers feed</Text>
         </View>
-
-        <View style={styles.popularGrid}>
-          {POPULAR_ADDONS.map((preset) => {
-            const installed = isAddonInstalled(preset.manifestUrl, preset.id);
-            return (
-              <View
-                key={preset.id}
-                style={[
-                  styles.presetCard,
-                  { backgroundColor: 'rgba(255, 255, 255, 0.04)', borderColor: theme.cardBorder },
-                ]}
-              >
-                <View style={styles.presetTopRow}>
-                  <View style={[styles.presetIconWrap, { backgroundColor: theme.iconBg }]}>
-                    <Ionicons name={preset.icon as any} size={22} color={theme.primary} />
-                  </View>
-                  <View style={styles.presetBadge}>
-                    <Text style={[styles.presetBadgeText, { color: theme.primaryLight || theme.primary }]}>
-                      {preset.badge}
+        <View style={[styles.addonItemCard, !tamilmvEnabled && { opacity: 0.6 }]}>
+          <View style={styles.addonItemHeader}>
+            <View style={styles.addonItemLeft}>
+              <View style={[styles.addonIconBadge, { backgroundColor: 'rgba(255, 184, 0, 0.14)' }]}>
+                <Ionicons name="film" size={22} color="#FFB800" />
+              </View>
+              <View style={styles.addonItemTitleWrap}>
+                <View style={styles.addonNameRow}>
+                  <Text style={styles.addonItemTitle} numberOfLines={1}>Tamil Rockers</Text>
+                  <View style={[styles.statusChip, { backgroundColor: tamilmvEnabled ? 'rgba(48, 209, 88, 0.15)' : 'rgba(142, 142, 147, 0.15)' }]}>
+                    <View style={[styles.statusDotSmall, { backgroundColor: tamilmvEnabled ? '#30d158' : '#8E8E93' }]} />
+                    <Text style={[styles.statusChipText, { color: tamilmvEnabled ? '#30d158' : '#8E8E93' }]}>
+                      {tamilmvEnabled ? 'Active' : 'Disabled'}
                     </Text>
                   </View>
                 </View>
-
-                <Text style={styles.presetTitle}>{preset.name}</Text>
-                <Text style={styles.presetDesc} numberOfLines={2}>
-                  {preset.description}
+                <Text style={styles.addonItemVersion}>
+                  Built-in • Tamil, English & Regional Torrents
                 </Text>
-
-                <TouchableOpacity
-                  style={[
-                    styles.presetActionBtn,
-                    installed
-                      ? { backgroundColor: 'rgba(48, 209, 88, 0.12)', borderColor: 'rgba(48, 209, 88, 0.3)' }
-                      : { backgroundColor: theme.primary, borderColor: theme.primary },
-                  ]}
-                  onPress={() => {
-                    if (!installed) {
-                      handleInstallCustom(preset.manifestUrl);
-                    }
-                  }}
-                  disabled={installed}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name={installed ? 'checkmark-circle' : 'add-outline'}
-                    size={16}
-                    color={installed ? '#30d158' : '#ffffff'}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text
-                    style={[
-                      styles.presetActionBtnText,
-                      { color: installed ? '#30d158' : '#ffffff' },
-                    ]}
-                  >
-                    {installed ? 'Installed' : 'Install'}
-                  </Text>
-                </TouchableOpacity>
               </View>
-            );
-          })}
+            </View>
+            <View style={styles.addonItemActions}>
+              <Switch
+                value={tamilmvEnabled}
+                onValueChange={async (val) => {
+                  if (await isHapticsSupported()) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  }
+                  setTamilMVEnabled(val);
+                }}
+                trackColor={{ false: '#39393d', true: theme.primary }}
+                thumbColor="#ffffff"
+                style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
+              />
+            </View>
+          </View>
         </View>
 
         {/* Installed Addons List */}
@@ -333,6 +375,17 @@ export default function AddonSettingsScreen() {
                   </View>
 
                   <View style={styles.addonItemActions}>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setCopiedKey(null);
+                        setViewingManifestAddon(addon);
+                      }}
+                      style={styles.jsonViewButton}
+                      hitSlop={8}
+                      accessibilityLabel="View Manifest JSON"
+                    >
+                      <Ionicons name="code-slash-outline" size={16} color={theme.primary} />
+                    </TouchableOpacity>
                     <Switch
                       value={addon.enabled}
                       onValueChange={(val) => handleToggle(addon, val)}
@@ -357,32 +410,20 @@ export default function AddonSettingsScreen() {
                   </Text>
                 ) : null}
 
-                {/* Capability Badges */}
+                {/* Specialty Badges */}
                 <View style={styles.addonBadgesRow}>
-                  {hasCatalogs && (
-                    <View style={[styles.capabilityBadge, { borderColor: 'rgba(100, 210, 255, 0.3)', backgroundColor: 'rgba(100, 210, 255, 0.1)' }]}>
-                      <Ionicons name="film-outline" size={11} color="#64d2ff" style={{ marginRight: 3 }} />
-                      <Text style={[styles.capabilityText, { color: '#64d2ff' }]}>Catalogs</Text>
+                  {getAddonSpecialtyBadges(addon).map((b) => (
+                    <View
+                      key={b.label}
+                      style={[
+                        styles.capabilityBadge,
+                        { borderColor: `${b.color}4D`, backgroundColor: `${b.color}1A` },
+                      ]}
+                    >
+                      <Ionicons name={b.icon} size={11} color={b.color} style={{ marginRight: 4 }} />
+                      <Text style={[styles.capabilityText, { color: b.color }]}>{b.label}</Text>
                     </View>
-                  )}
-                  {hasStreams && (
-                    <View style={[styles.capabilityBadge, { borderColor: 'rgba(255, 214, 10, 0.3)', backgroundColor: 'rgba(255, 214, 10, 0.1)' }]}>
-                      <Ionicons name="flash-outline" size={11} color="#ffd60a" style={{ marginRight: 3 }} />
-                      <Text style={[styles.capabilityText, { color: '#ffd60a' }]}>Streams</Text>
-                    </View>
-                  )}
-                  {hasMeta && (
-                    <View style={[styles.capabilityBadge, { borderColor: 'rgba(191, 90, 242, 0.3)', backgroundColor: 'rgba(191, 90, 242, 0.1)' }]}>
-                      <Ionicons name="information-circle-outline" size={11} color="#bf5af2" style={{ marginRight: 3 }} />
-                      <Text style={[styles.capabilityText, { color: '#bf5af2' }]}>Metadata</Text>
-                    </View>
-                  )}
-                  {hasSubtitles && (
-                    <View style={[styles.capabilityBadge, { borderColor: 'rgba(255, 55, 95, 0.3)', backgroundColor: 'rgba(255, 55, 95, 0.1)' }]}>
-                      <Ionicons name="chatbubble-ellipses-outline" size={11} color="#ff375f" style={{ marginRight: 3 }} />
-                      <Text style={[styles.capabilityText, { color: '#ff375f' }]}>Subtitles</Text>
-                    </View>
-                  )}
+                  ))}
                 </View>
               </View>
             );
@@ -391,6 +432,88 @@ export default function AddonSettingsScreen() {
 
         <BottomSpacing space={60} />
       </ScrollView>
+
+      <Modal
+        visible={Boolean(viewingManifestAddon)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewingManifestAddon(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => setViewingManifestAddon(null)}>
+          <View style={styles.jsonModalBackdrop}>
+            <TouchableWithoutFeedback>
+              <View style={styles.jsonModalSheet}>
+                <View style={styles.jsonModalHeader}>
+                  <View style={{ flex: 1, marginRight: 10 }}>
+                    <Text style={styles.jsonModalTitle} numberOfLines={1}>
+                      {viewingManifestAddon?.manifest.name || 'Addon'}
+                    </Text>
+                    <Text style={styles.jsonModalSub}>manifest.json</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => setViewingManifestAddon(null)}
+                    style={styles.jsonModalCloseBtn}
+                  >
+                    <Ionicons name="close" size={20} color="#FFFFFF" />
+                  </TouchableOpacity>
+                </View>
+
+                {viewingManifestAddon ? (
+                  <>
+                    <View style={styles.jsonUrlBox}>
+                      <Text style={styles.jsonUrlText} numberOfLines={2}>
+                        {viewingManifestAddon.transportUrl}
+                      </Text>
+                      <TouchableOpacity
+                        onPress={() => handleCopyText(viewingManifestAddon.transportUrl, 'url')}
+                        style={styles.jsonCopyUrlBtn}
+                      >
+                        <Ionicons
+                          name={copiedKey === 'url' ? 'checkmark' : 'copy-outline'}
+                          size={15}
+                          color={copiedKey === 'url' ? '#30d158' : theme.primary}
+                        />
+                        <Text style={[styles.jsonCopyUrlText, { color: copiedKey === 'url' ? '#30d158' : theme.primary }]}>
+                          {copiedKey === 'url' ? 'Copied' : 'URL'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <ScrollView style={styles.jsonCodeScroll} showsVerticalScrollIndicator={true}>
+                      <Text selectable style={styles.jsonCodeText}>
+                        {JSON.stringify(viewingManifestAddon.manifest, null, 2)}
+                      </Text>
+                    </ScrollView>
+
+                    <TouchableOpacity
+                      style={styles.installButtonWrap}
+                      activeOpacity={0.85}
+                      onPress={() => handleCopyText(JSON.stringify(viewingManifestAddon.manifest, null, 2), 'json')}
+                    >
+                      <LinearGradient
+                        colors={copiedKey === 'json' ? ['#30d158', '#22c55e'] : [theme.primary || '#FFB800', '#FF8A00']}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={styles.installButton}
+                      >
+                        <Ionicons
+                          name={copiedKey === 'json' ? 'checkmark-circle' : 'copy-outline'}
+                          size={18}
+                          color="#09090B"
+                          style={{ marginRight: 6 }}
+                        />
+                        <Text style={styles.installButtonText}>
+                          {copiedKey === 'json' ? 'Copied JSON!' : 'Copy Manifest JSON'}
+                        </Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  </>
+                ) : null}
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -486,6 +609,18 @@ const styles = StyleSheet.create({
     marginBottom: 14,
     lineHeight: 18,
   },
+  ambientGlow: {
+    position: 'absolute',
+    top: -60,
+    right: -70,
+    width: 260,
+    height: 260,
+    borderRadius: 130,
+  },
+  installButtonWrap: {
+    borderRadius: 14,
+    overflow: 'hidden',
+  },
   inputRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -514,15 +649,15 @@ const styles = StyleSheet.create({
   },
   installButton: {
     flexDirection: 'row',
-    height: 44,
-    borderRadius: 12,
+    height: 46,
+    borderRadius: 14,
     justifyContent: 'center',
     alignItems: 'center',
   },
   installButtonText: {
     fontSize: 15,
-    fontWeight: '600',
-    color: '#ffffff',
+    fontWeight: '800',
+    color: '#09090B',
   },
   sectionHeaderRow: {
     marginBottom: 12,
@@ -538,6 +673,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#8E8E93',
     marginTop: 2,
+  },
+  suggestedDropdownHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  suggestedDropdownLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   popularGrid: {
     marginBottom: 20,
@@ -684,6 +834,96 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  jsonViewButton: {
+    padding: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    marginRight: 4,
+  },
+  jsonModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 18,
+  },
+  jsonModalSheet: {
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '84%',
+    backgroundColor: '#121216',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    padding: 16,
+  },
+  jsonModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  jsonModalTitle: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  jsonModalSub: {
+    color: '#9CA3AF',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  jsonModalCloseBtn: {
+    padding: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  jsonUrlBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  jsonUrlText: {
+    flex: 1,
+    color: '#D1D5DB',
+    fontSize: 11.5,
+  },
+  jsonCopyUrlBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+  },
+  jsonCopyUrlText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  jsonCodeScroll: {
+    maxHeight: 340,
+    backgroundColor: '#07070B',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    padding: 12,
+    marginBottom: 14,
+  },
+  jsonCodeText: {
+    color: '#E5E7EB',
+    fontSize: 11.5,
+    lineHeight: 17,
+    fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
   },
   deleteButton: {
     width: 32,

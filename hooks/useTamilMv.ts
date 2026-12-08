@@ -274,6 +274,39 @@ export function useTamilMVBaseUrl(): string {
   return url;
 }
 
+const tamilMVEnabledListeners = new Set<(enabled: boolean) => void>();
+
+export function isTamilMVEnabled(): boolean {
+  try {
+    const stored = storageService.getBoolean(StorageKeys.TAMILMV_ENABLED_KEY);
+    return stored !== false;
+  } catch {
+    return true;
+  }
+}
+
+export function setTamilMVEnabled(enabled: boolean): void {
+  try {
+    storageService.setBoolean(StorageKeys.TAMILMV_ENABLED_KEY, enabled);
+  } catch {}
+  tamilMVEnabledListeners.forEach(fn => {
+    try { fn(enabled); } catch {}
+  });
+}
+
+export function subscribeTamilMVEnabled(listener: (enabled: boolean) => void): () => void {
+  tamilMVEnabledListeners.add(listener);
+  return () => { tamilMVEnabledListeners.delete(listener); };
+}
+
+export function useTamilMVEnabled(): boolean {
+  const [enabled, setEnabled] = useState<boolean>(() => isTamilMVEnabled());
+  useEffect(() => {
+    return subscribeTamilMVEnabled(setEnabled);
+  }, []);
+  return enabled;
+}
+
 // ─── Ping & Health Check ──────────────────────────────────────────────────────
 
 export interface PingResult {
@@ -1320,13 +1353,14 @@ function getSyncCachedSections(lang: Language, cats: Category[]): CatalogSection
 }
 
 export function useTamilMVCatalog(language: Language): UseTamilMVCatalogResult {
+  const tamilmvEnabled = useTamilMVEnabled();
   const availableCategories = Object.keys(FORUM_IDS[language]) as Category[];
 
   // 1. Instant sync initialization from memory cache
   const [sections, setSections] = useState<CatalogSection[]>(() =>
-    getSyncCachedSections(language, availableCategories)
+    tamilmvEnabled ? getSyncCachedSections(language, availableCategories) : []
   );
-  const [loading, setLoading] = useState<boolean>(() => sections.length === 0);
+  const [loading, setLoading] = useState<boolean>(() => tamilmvEnabled && sections.length === 0);
   const [errors, setErrors] = useState<string[]>([]);
   const [tick, setTick] = useState(0);
 
@@ -1343,6 +1377,13 @@ export function useTamilMVCatalog(language: Language): UseTamilMVCatalogResult {
 
   useEffect(() => {
     let cancelled = false;
+
+    if (!tamilmvEnabled) {
+      setSections([]);
+      setErrors([]);
+      setLoading(false);
+      return;
+    }
 
     // Fast check: if sync cache has sections for this language, show them immediately
     const syncSections = getSyncCachedSections(language, availableCategories);
@@ -1435,7 +1476,7 @@ export function useTamilMVCatalog(language: Language): UseTamilMVCatalogResult {
     return () => {
       cancelled = true;
     };
-  }, [language, tick]);
+  }, [language, tick, tamilmvEnabled]);
 
   return { sections, loading, errors, refresh };
 }
@@ -2098,7 +2139,9 @@ export async function fetchTamilMVRecentlyAdded(
 }
 
 export function useTamilMVTopReleases(language?: Language) {
+  const tamilmvEnabled = useTamilMVEnabled();
   const [groups, setGroups] = useState<GroupedItem[]>(() => {
+    if (!isTamilMVEnabled()) return [];
     const cached = getCachedHomepageDataSync(true);
     if (cached?.topReleases?.length) {
       if (language && language !== 'tamil') {
@@ -2115,6 +2158,11 @@ export function useTamilMVTopReleases(language?: Language) {
 
   const load = useCallback(
     async (forceRefresh = false) => {
+      if (!tamilmvEnabled) {
+        setGroups([]);
+        setLoading(false);
+        return;
+      }
       if (groups.length === 0) setLoading(true);
       try {
         const items = await fetchTamilMVTopReleases(forceRefresh);
@@ -2131,10 +2179,15 @@ export function useTamilMVTopReleases(language?: Language) {
         setLoading(false);
       }
     },
-    [language, groups.length]
+    [language, groups.length, tamilmvEnabled]
   );
 
   useEffect(() => {
+    if (!tamilmvEnabled) {
+      setGroups([]);
+      setLoading(false);
+      return;
+    }
     if (groups.length === 0) {
       AsyncStorage.getItem('tamilmv:homepage_data_v2').then((raw) => {
         if (!raw) return;
@@ -2155,13 +2208,15 @@ export function useTamilMVTopReleases(language?: Language) {
       });
     }
     load(false);
-  }, [load]);
+  }, [load, tamilmvEnabled]);
 
   return { groups, loading, refresh: () => load(true) };
 }
 
 export function useTamilMVRecentlyAdded(language?: Language) {
+  const tamilmvEnabled = useTamilMVEnabled();
   const [groups, setGroups] = useState<GroupedItem[]>(() => {
+    if (!isTamilMVEnabled()) return [];
     const cached = getCachedHomepageDataSync(true);
     if (cached?.recentlyAdded?.length) {
       if (language && language !== 'tamil') {
@@ -2178,6 +2233,11 @@ export function useTamilMVRecentlyAdded(language?: Language) {
 
   const load = useCallback(
     async (forceRefresh = false) => {
+      if (!tamilmvEnabled) {
+        setGroups([]);
+        setLoading(false);
+        return;
+      }
       if (groups.length === 0) setLoading(true);
       try {
         const items = await fetchTamilMVRecentlyAdded(forceRefresh);
@@ -2194,10 +2254,15 @@ export function useTamilMVRecentlyAdded(language?: Language) {
         setLoading(false);
       }
     },
-    [language, groups.length]
+    [language, groups.length, tamilmvEnabled]
   );
 
   useEffect(() => {
+    if (!tamilmvEnabled) {
+      setGroups([]);
+      setLoading(false);
+      return;
+    }
     if (groups.length === 0) {
       AsyncStorage.getItem('tamilmv:homepage_data_v2').then((raw) => {
         if (!raw) return;
@@ -2218,7 +2283,7 @@ export function useTamilMVRecentlyAdded(language?: Language) {
       });
     }
     load(false);
-  }, [load]);
+  }, [load, tamilmvEnabled]);
 
   return { groups, loading, refresh: () => load(true) };
 }

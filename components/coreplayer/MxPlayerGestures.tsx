@@ -10,6 +10,17 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { isHapticsSupported } from '@/utils/platform';
+import { useTheme } from '@/contexts/ThemeContext';
+import { Platform } from 'react-native';
+
+const getNativeBrightness = (): any => {
+  if (Platform.OS === 'web') return null;
+  try { return require('expo-brightness'); } catch { return null; }
+};
+const getNativeVolumeManager = (): any => {
+  if (Platform.OS === 'web') return null;
+  try { return require('react-native-volume-manager')?.VolumeManager || null; } catch { return null; }
+};
 
 export interface MxPlayerGesturesProps {
   brightness: number; // 0.1 to 1.0
@@ -40,6 +51,8 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
   onDoubleTapRight,
   children,
 }) => {
+  const { theme } = useTheme();
+  const accentColor = theme.primary || '#FFB800';
   const [hudType, setHudType] = useState<'brightness' | 'volume' | null>(null);
   const [hudValue, setHudValue] = useState<number>(100);
   const [doubleTapSide, setDoubleTapSide] = useState<'left' | 'right' | null>(null);
@@ -175,6 +188,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
           if (activeType === 'brightness') {
             const clamped = Math.min(Math.max(rawVal, 0.1), 1.0);
             callbacksRef.current.onBrightnessChange(clamped);
+            try { void getNativeBrightness()?.setBrightnessAsync?.(clamped); } catch {}
             showHud('brightness', Math.round(clamped * 100));
           } else if (activeType === 'volume') {
             const clamped = Math.min(Math.max(rawVal, 0.0), 1.0);
@@ -184,6 +198,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
               callbacksRef.current.onMuteChange(true);
             }
             callbacksRef.current.onVolumeChange(clamped);
+            try { void getNativeVolumeManager()?.setVolume?.(clamped, { showUI: false }); } catch {}
             showHud('volume', Math.round(clamped * 100));
           }
         }
@@ -268,7 +283,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
           pointerEvents="none"
           style={[styles.doubleTapLeft, { opacity: doubleTapOpacity }]}
         >
-          <Ionicons name="play-back" size={30} color="#ffffff" />
+          <Ionicons name="play-back" size={30} color={accentColor} />
           <Text style={styles.doubleTapText}>10s</Text>
         </Animated.View>
       )}
@@ -278,7 +293,7 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
           pointerEvents="none"
           style={[styles.doubleTapRight, { opacity: doubleTapOpacity }]}
         >
-          <Ionicons name="play-forward" size={30} color="#ffffff" />
+          <Ionicons name="play-forward" size={30} color={accentColor} />
           <Text style={styles.doubleTapText}>10s</Text>
         </Animated.View>
       )}
@@ -294,12 +309,12 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
           ]}
         >
           {hudType === 'brightness' ? (
-            <Ionicons name="sunny" size={24} color="#FFD700" style={styles.hudIcon} />
+            <Ionicons name="sunny" size={24} color={accentColor} style={styles.hudIcon} />
           ) : (
             <Ionicons
               name={getVolumeIcon() as any}
               size={24}
-              color={isMuted || hudValue === 0 ? '#ff4444' : '#00e5ff'}
+              color={isMuted || hudValue === 0 ? '#ff4444' : accentColor}
               style={styles.hudIcon}
             />
           )}
@@ -312,10 +327,10 @@ export const MxPlayerGestures: React.FC<MxPlayerGesturesProps> = ({
                   height: `${Math.min(Math.max(hudValue, 0), 100)}%`,
                   backgroundColor:
                     hudType === 'brightness'
-                      ? '#FFD700'
+                      ? accentColor
                       : isMuted || hudValue === 0
                       ? '#ff4444'
-                      : '#00e5ff',
+                      : accentColor,
                 },
               ]}
             />

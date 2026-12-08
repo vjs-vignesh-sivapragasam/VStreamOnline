@@ -1,8 +1,8 @@
 workflows:
   # ── PRODUCTION WORKFLOWS BELOW ───────────────────────────────────────────────
 
-  tmv-ios-build:
-    name: TMV iOS Build
+  vplex-ios-build:
+    name: vplex iOS Build
     environment:
       node: 20
       xcode: latest
@@ -190,8 +190,8 @@ workflows:
       - ios/build/*.ipa
       - ios/build/**/*.xcarchive
 
-  tmv-ios-dev:
-    name: TMV iOS Development Build
+  vplex-ios-dev:
+    name: vplex iOS Development Build
     environment:
       node: 20
       xcode: latest
@@ -372,8 +372,8 @@ workflows:
 
   # ── Android workflows ────────────────────────────────────────────────────────
 
-  tmv-android-build:
-    name: TMV Android Build
+  vplex-android-build:
+    name: vplex Android Build
     environment:
       node: 20
       java: 17
@@ -519,8 +519,8 @@ workflows:
       - "*.aab"
       - android/app/build/outputs/**/*
 
-  tmv-android-dev:
-    name: TMV Android Development Build
+  vplex-android-dev:
+    name: vplex Android Development Build
     environment:
       node: 20
       java: 17

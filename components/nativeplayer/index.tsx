@@ -29,8 +29,15 @@ import {
     MxPlayerGestures,
     SubtitlePosition,
     ErrorDisplay,
-    ExtendedMediaPlayerProps
+    ExtendedMediaPlayerProps,
+    getResolutionLabel,
+    getAudioTrackLabel,
+    findPreferredAudioTrackIndex
 } from "../coreplayer";
+import { PlayerGesturesOverlay } from "../coreplayer/PlayerGesturesOverlay";
+import { ResolutionPickerModal } from "../coreplayer/ResolutionPickerModal";
+import { AudioPickerModal } from "../coreplayer/AudioPickerModal";
+import { useTheme } from '@/contexts/ThemeContext';
 import { View, Text } from "../Themed";
 import * as ScreenOrientation from 'expo-screen-orientation';
 
@@ -67,6 +74,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     onStreamChange,
     torrentBufferProgress,
     torrentBufferText,
+    torrentBufferSubText,
     torrentPeers,
     torrentSpeed,
 }) => {
@@ -83,7 +91,10 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     // Use common hooks
     const playerState = usePlayerState();
     const uiState = useUIState();
+    const { theme } = useTheme();
     const settings = useEnhancedPlayerSettings();
+    const [showResolutionModal, setShowResolutionModal] = useState(false);
+    const [showAudioModal, setShowAudioModal] = useState(false);
     const timers = useTimers();
     const animations = usePlayerAnimations();
 
@@ -292,8 +303,9 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         if (data.audioTracks && Array.isArray(data.audioTracks) && data.audioTracks.length > 0) {
             setAvailableAudioTracks(data.audioTracks);
             if (selectedAudioTrack === -1) {
-                setSelectedAudioTrack(0);
-                settings.setSelectedAudioTrack(0);
+                const preferredIdx = findPreferredAudioTrackIndex(data.audioTracks, 'tamil');
+                setSelectedAudioTrack(preferredIdx);
+                settings.setSelectedAudioTrack(preferredIdx);
             }
         }
 
@@ -315,8 +327,9 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         if (data.audioTracks && Array.isArray(data.audioTracks) && data.audioTracks.length > 0) {
             setAvailableAudioTracks(data.audioTracks);
             if (selectedAudioTrack === -1) {
-                setSelectedAudioTrack(0);
-                settings.setSelectedAudioTrack(0);
+                const preferredIdx = findPreferredAudioTrackIndex(data.audioTracks, 'tamil');
+                setSelectedAudioTrack(preferredIdx);
+                settings.setSelectedAudioTrack(preferredIdx);
             }
         }
     }, [selectedAudioTrack, settings]);
@@ -461,11 +474,13 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
 
     const handleOverlayPress = useCallback(() => {
         if (uiState.showControls) {
+            clearTimer('hideControls');
+            isHideControlsScheduled.current = false;
             hideControls(setShowControls, controlsOpacity);
         } else {
             showControlsTemporarily();
         }
-    }, [uiState.showControls, showControlsTemporarily, controlsOpacity, setShowControls]);
+    }, [uiState.showControls, showControlsTemporarily, controlsOpacity, setShowControls, clearTimer]);
 
     const handleSliderChange = useCallback((value: number) => {
         if (!playerState.isReady || playerState.duration <= 0) return;
@@ -734,24 +749,23 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
         };
 
         return (
-            <MxPlayerGestures
-                brightness={brightness}
-                onBrightnessChange={setBrightness}
-                volume={volume}
-                onVolumeChange={setVolume}
-                isMuted={settings.isMuted}
-                onMuteChange={settings.setIsMuted}
-                containerWidth={containerDimensions.width}
-                containerHeight={containerDimensions.height}
-                onTap={handleOverlayPress}
-                onDoubleTapLeft={handleSkipBackward}
-                onDoubleTapRight={handleSkipForward}
-            >
+            <View collapsable={false} style={[StyleSheet.absoluteFill, { zIndex: 50, elevation: 20 }]} pointerEvents="box-none">
+                <PlayerGesturesOverlay
+                    onSingleTap={handleOverlayPress}
+                    onDoubleTapSeek={skipTime}
+                    brightness={brightness}
+                    onBrightnessChange={setBrightness}
+                    volume={settings.isMuted ? 0 : volume}
+                    onVolumeChange={(next) => {
+                        setVolume(next);
+                        settings.setIsMuted(next <= 0.02);
+                    }}
+                />
 
                 {uiState.showControls && (
-                    <Animated.View style={[styles.controlsOverlay, { opacity: controlsOpacity }]} pointerEvents="box-none">
-                        <View style={styles.topControls}>
-                            <TouchableOpacity style={styles.backButton} onPress={onBackPress}>
+                    <Animated.View style={[styles.controlsOverlay, { opacity: controlsOpacity, elevation: 25 }]} pointerEvents="box-none">
+                        <View style={styles.topControls} pointerEvents="box-none">
+                            <TouchableOpacity style={styles.backButton} onPress={onBackPress} hitSlop={{ top: 16, bottom: 16, left: 16, right: 16 }}>
                                 <Ionicons name="chevron-back" size={28} color="white" />
                             </TouchableOpacity>
 
@@ -760,24 +774,19 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                             </View>
 
                             <View style={styles.topRightControls}>
-                                {streams.length > 1 && (
-                                    <MenuWrapper
-                                        style={{ zIndex: 1000 }}
-                                        ref={streamMenuRef}
-                                        title="Select Stream"
-                                        onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                        actions={streamActions}
-                                        shouldOpenOnLongPress={false}
-                                        themeVariant="dark"
-                                        onOpenMenu={handleMenuOpen}
-                                        onCloseMenu={handleMenuClose}
+                                {streams.length > 0 && (
+                                    <TouchableOpacity
+                                        style={styles.topControlPill}
+                                        onPress={() => {
+                                            handleMenuOpen();
+                                            setShowResolutionModal(true);
+                                        }}
                                     >
-                                        <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                            if (Platform.OS === 'android') streamMenuRef.current?.show();
-                                        }}>
-                                            <MaterialIcons name="ondemand-video" size={24} color="white" />
-                                        </TouchableOpacity>
-                                    </MenuWrapper>
+                                        <MaterialIcons name="hd" size={18} color={theme.primary} />
+                                        <Text style={styles.topControlPillText} numberOfLines={1}>
+                                            {getResolutionLabel(streams, currentStreamIndex)}
+                                        </Text>
+                                    </TouchableOpacity>
                                 )}
 
                                 <TouchableOpacity style={styles.controlButton} onPress={handleMuteToggle}>
@@ -805,25 +814,6 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                     <MaterialIcons name={getContentFitIcon()} size={24} color="white" />
                                 </TouchableOpacity>
 
-                                <TouchableOpacity
-                                    style={[styles.controlButton, { flexDirection: 'row', alignItems: 'center', gap: 3 }]}
-                                    onPress={() => {
-                                        showControlsTemporarily();
-                                        setActivePickerModal('resolution');
-                                    }}
-                                >
-                                    <MaterialIcons name="high-quality" size={23} color="white" />
-                                    <Text style={{ color: '#ffffff', fontSize: 10, fontWeight: '700' }}>
-                                        {selectedVideoTrack === 'auto'
-                                            ? 'AUTO'
-                                            : (() => {
-                                                  const t = availableVideoTracks.find(
-                                                      (vt, idx) => (vt.index ?? idx) === selectedVideoTrack
-                                                  );
-                                                  return t?.height ? `${t.height}p` : 'HD';
-                                              })()}
-                                    </Text>
-                                </TouchableOpacity>
                                 {Platform.OS !== 'web' && (
                                     <TouchableOpacity
                                         style={styles.controlButton}
@@ -838,15 +828,20 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                     </TouchableOpacity>
                                 )}
 
-                                <TouchableOpacity
-                                    style={styles.controlButton}
-                                    onPress={() => {
-                                        showControlsTemporarily();
-                                        setActivePickerModal('audio');
-                                    }}
-                                >
-                                    <MaterialIcons name="multitrack-audio" size={24} color="white" />
-                                </TouchableOpacity>
+                                {availableAudioTracks.length > 0 && (
+                                    <TouchableOpacity
+                                        style={styles.topControlPill}
+                                        onPress={() => {
+                                            handleMenuOpen();
+                                            setShowAudioModal(true);
+                                        }}
+                                    >
+                                        <MaterialIcons name="multitrack-audio" size={18} color={theme.primary} />
+                                        <Text style={styles.topControlPillText} numberOfLines={1}>
+                                            {getAudioTrackLabel(availableAudioTracks, selectedAudioTrack)}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
 
                                 {availableTextTracks.length > 0 && (
                                     <MenuWrapper
@@ -897,7 +892,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                             onSkipForward={handleSkipForward}
                         />
 
-                        <View style={styles.bottomControls}>
+                        <View style={styles.bottomControls} pointerEvents="box-none">
                             <ProgressBar
                                 currentTime={displayTime}
                                 duration={playerState.duration}
@@ -913,12 +908,54 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                     </Animated.View>
                 )}
 
+                {!uiState.showControls && !playerState.isReady && (
+                    <TouchableOpacity
+                        style={[
+                            styles.backButton,
+                            {
+                                position: 'absolute',
+                                top: 20,
+                                left: '3%',
+                                zIndex: 120,
+                                backgroundColor: 'rgba(0, 0, 0, 0.5)',
+                                borderRadius: 21,
+                            },
+                        ]}
+                        onPress={handleBack}
+                        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                    >
+                        <Ionicons name="chevron-back" size={28} color="white" />
+                    </TouchableOpacity>
+                )}
+
+                <ResolutionPickerModal
+                    visible={showResolutionModal}
+                    streams={streams}
+                    currentStreamIndex={currentStreamIndex}
+                    onSelectStream={handleStreamSelect}
+                    onClose={() => {
+                        setShowResolutionModal(false);
+                        handleMenuClose();
+                    }}
+                />
+
+                <AudioPickerModal
+                    visible={showAudioModal}
+                    audioTracks={availableAudioTracks}
+                    selectedTrackId={selectedAudioTrack}
+                    onSelectTrack={handleAudioSelect}
+                    onClose={() => {
+                        setShowAudioModal(false);
+                        handleMenuClose();
+                    }}
+                />
+
                 <ContentFitLabel
                     show={showContentFitLabel}
                     contentFit={contentFit}
                     opacity={contentFitLabelOpacity}
                 />
-            </MxPlayerGestures>
+            </View>
         );
     };
 
@@ -980,13 +1017,6 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
             />
 
             {/* Visual Brightness Dimming Overlay controlled by right-side swipe gesture */}
-            <View
-                pointerEvents="none"
-                style={[
-                    StyleSheet.absoluteFill,
-                    { backgroundColor: '#000000', opacity: Math.max(0, Math.min(0.82, 1 - brightness)) },
-                ]}
-            />
 
             <ArtworkBackground
                 artwork={artwork}

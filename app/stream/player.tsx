@@ -107,6 +107,9 @@ const MediaPlayerScreen: React.FC = () => {
   const [currentPlayerType, setCurrentPlayerType] = useState<"native" | "ksplayer">("native");
   const [hasTriedNative, setHasTriedNative] = useState(false);
   const [connectingSeconds, setConnectingSeconds] = useState<number>(0);
+  const [streamDownloadedBytes, setStreamDownloadedBytes] = useState<number>(0);
+  const [streamSwarmSize, setStreamSwarmSize] = useState<number>(0);
+  const [torrentStage, setTorrentStage] = useState<string>('Connecting to streaming server...');
   const torrentStatsIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const cleanupTorrentStats = () => {
@@ -130,6 +133,9 @@ const MediaPlayerScreen: React.FC = () => {
           if (stats.downloadSpeed !== undefined) {
             setStreamSpeed(stats.downloadSpeed);
           }
+          setStreamDownloadedBytes(stats.downloaded ?? 0);
+          setStreamSwarmSize(stats.swarmSize ?? 0);
+          setTorrentStage('');
           if (peers === 0) {
             setConnectingSeconds(Math.floor((Date.now() - startTimestamp) / 1000));
           } else {
@@ -157,6 +163,19 @@ const MediaPlayerScreen: React.FC = () => {
       } catch {}
     }, 600);
   };
+
+  const torrentSubText = useMemo(() => {
+    if (torrentStage && streamPeers === 0 && streamSpeed === 0 && streamDownloadedBytes === 0 && streamSwarmSize === 0) {
+      return connectingSeconds > 0 ? `${torrentStage} (${connectingSeconds}s)` : torrentStage;
+    }
+    const formatSpd = (bps: number) => bps >= 1024 * 1024 ? `${(bps / (1024 * 1024)).toFixed(1)} MB/s` : bps >= 1024 ? `${Math.round(bps / 1024)} KB/s` : `${Math.round(bps)} B/s`;
+    const formatB = (b: number) => b >= 1024 * 1024 * 1024 ? `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB` : b >= 1024 * 1024 ? `${(b / (1024 * 1024)).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`;
+    const parts: string[] = [`Speed: ${formatSpd(streamSpeed)}`];
+    parts.push(streamSwarmSize > 0 ? `Peers: ${streamPeers}/${streamSwarmSize}` : `Peers: ${streamPeers}`);
+    if (streamDownloadedBytes > 0) parts.push(`Downloaded: ${formatB(streamDownloadedBytes)}`);
+    else if (connectingSeconds > 0) parts.push(`${connectingSeconds}s`);
+    return parts.join('  ?  ');
+  }, [torrentStage, streamSpeed, streamPeers, streamSwarmSize, streamDownloadedBytes, connectingSeconds]);
 
   const streamBufferText = useMemo(() => {
     const formatSpeed = (bytesPerSec?: number): string => {
@@ -413,6 +432,9 @@ const MediaPlayerScreen: React.FC = () => {
     setIsLoadingStream(true);
     setStreamBufferProgress(0);
     setStreamPeers(0);
+    setStreamDownloadedBytes(0);
+    setStreamSwarmSize(0);
+    setTorrentStage('Connecting to streaming server...');
     setStreamSpeed(0);
     setStreamError('');
     setCurrentPlayerType("native");
@@ -569,6 +591,15 @@ const MediaPlayerScreen: React.FC = () => {
 
   // ── Playback callbacks ───────────────────────────────────────────────────────
 
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      void handleBack();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
   const handleBack = async (event?: BackEvent): Promise<void> => {
     cleanupTorrentStats();
     if (event?.progress !== undefined && !isNaN(event.progress)) {
@@ -577,13 +608,12 @@ const MediaPlayerScreen: React.FC = () => {
       saveToWatchHistory(Math.floor(progress));
     }
 
-    try {
-      if (Platform.OS !== 'web') {
-        await ScreenOrientation.unlockAsync();
-        await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
-        StatusBar.setHidden(false, 'slide');
-      }
-    } catch {}
+    if (Platform.OS !== 'web') {
+      try { StatusBar.setHidden(false, 'slide'); } catch {}
+      ScreenOrientation.unlockAsync()
+        .then(() => ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP))
+        .catch(() => {});
+    }
 
     if (router.canGoBack()) {
       router.back();
@@ -713,8 +743,16 @@ const MediaPlayerScreen: React.FC = () => {
         <StatusBar hidden={true} style="light" />
         <View style={styles.loadingContainer}>
           {artwork ? <Image source={{ uri: artwork }} style={styles.backdropImage} /> : null}
+          <TouchableOpacity
+            style={styles.loadingBackButton}
+            onPress={() => router.back()}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+          >
+            <Ionicons name="chevron-back" size={28} color="#ffffff" />
+          </TouchableOpacity>
           <View style={styles.loadingOverlay}>
             <ThemeSpinner size={64} color={theme.primary} text={streamBufferText} />
+            {isTorrent ? <Text style={styles.loadingSubText}>{torrentSubText}</Text> : null}
           </View>
         </View>
       </GestureHandlerRootView>
@@ -738,6 +776,7 @@ const MediaPlayerScreen: React.FC = () => {
         onStreamChange={handleStreamChange}
         torrentBufferProgress={streamBufferProgress}
         torrentBufferText={streamBufferText}
+        torrentBufferSubText={isTorrent ? torrentSubText : undefined}
         torrentPeers={streamPeers}
         torrentSpeed={streamSpeed}
       />
@@ -788,6 +827,26 @@ const styles = StyleSheet.create({
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#000' },
   backdropImage: { position: 'absolute', width: '100%', height: '100%', resizeMode: 'cover', opacity: 0.5 },
   loadingOverlay: { justifyContent: 'center', alignItems: 'center' },
+  loadingBackButton: {
+    position: 'absolute',
+    top: 44,
+    left: 20,
+    zIndex: 20,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingSubText: {
+    color: 'rgba(255, 255, 255, 0.68)',
+    marginTop: 8,
+    fontSize: 12,
+    textAlign: 'center',
+    maxWidth: 300,
+    paddingHorizontal: 16,
+  },
   loadingText: { color: '#fff', marginTop: 20, fontSize: 16, fontWeight: '500' },
   retryBtn: {
     marginTop: 20,
