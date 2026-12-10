@@ -18,10 +18,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
   FadeIn,
   FadeInDown,
+  FadeInRight,
   Layout,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
+  withRepeat,
+  withSequence,
+  withTiming,
 } from 'react-native-reanimated';
 import { Text, View, StatusBar } from '@/components/Themed';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
@@ -89,7 +93,22 @@ function calculateRemainingDays(expiresAt?: string | null): {
   return { days, label: `${days} days left`, color: '#30D158' };
 }
 
-function getDeviceModeInfo(dev: DeviceRow): {
+function findDeviceSubscription(dev: DeviceRow, subscribers: SubscriberRow[]): SubscriberRow | undefined {
+  const byDevice = subscribers.filter((s) => s.device_id && s.device_id === dev.device_id);
+  if (byDevice.length > 0) {
+    return byDevice.find((s) => s.status === 'active') || byDevice[0];
+  }
+  const email = (dev.email || '').trim().toLowerCase();
+  if (email) {
+    const byEmail = subscribers.filter((s) => (s.email || '').trim().toLowerCase() === email);
+    if (byEmail.length > 0) {
+      return byEmail.find((s) => s.status === 'active') || byEmail[0];
+    }
+  }
+  return undefined;
+}
+
+function getDeviceModeInfo(dev: DeviceRow, subscription?: SubscriberRow): {
   label: string;
   color: string;
   subLabel: string;
@@ -103,11 +122,32 @@ function getDeviceModeInfo(dev: DeviceRow): {
       icon: 'ban-outline',
     };
   }
-  if (dev.is_subscribed) {
+  const hasActiveSubRecord =
+    subscription?.status === 'active' &&
+    (!subscription.expires_at || new Date(subscription.expires_at).getTime() > Date.now());
+  if (dev.is_subscribed || hasActiveSubRecord) {
+    if (subscription?.expires_at) {
+      const rem = calculateRemainingDays(subscription.expires_at);
+      if (rem.days === 0) {
+        return {
+          label: 'EXPIRED',
+          color: '#FF453A',
+          subLabel: `Ended ${formatDate(subscription.expires_at)}`,
+          icon: 'time-outline',
+        };
+      }
+      const planLabel = subscription.plan_name || 'Monthly Pass';
+      return {
+        label: 'PAID',
+        color: '#30D158',
+        subLabel: `${planLabel} • Ends ${formatDate(subscription.expires_at)} (${rem.label})`,
+        icon: 'card',
+      };
+    }
     return {
       label: 'PAID',
       color: '#30D158',
-      subLabel: 'Monthly Pass',
+      subLabel: 'Monthly Pass • Enabled',
       icon: 'card',
     };
   }
@@ -176,19 +216,223 @@ function formatRelativeTime(iso?: string | null): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
+interface TimelineStep {
+  key: string;
+  title: string;
+  timestamp: string;
+  subtitle?: string;
+  badge?: string;
+  color: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  isActive?: boolean;
+  isMuted?: boolean;
+}
+
+const PulsingTimelineNode: React.FC<{ color: string; isActive?: boolean; icon: keyof typeof Ionicons.glyphMap }> = ({
+  color,
+  isActive,
+  icon,
+}) => {
+  const pulse = useSharedValue(1);
+  const pulseOpacity = useSharedValue(0.55);
+
+  useEffect(() => {
+    if (!isActive) return;
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(1.55, { duration: 1100 }),
+        withTiming(1, { duration: 1100 })
+      ),
+      -1,
+      false
+    );
+    pulseOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0, { duration: 1100 }),
+        withTiming(0.55, { duration: 1100 })
+      ),
+      -1,
+      false
+    );
+  }, [isActive, pulse, pulseOpacity]);
+
+  const haloStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse.value }],
+    opacity: pulseOpacity.value,
+  }));
+
+  return (
+    <View style={styles.timelineNodeWrap}>
+      {isActive && (
+        <Animated.View
+          style={[
+            styles.timelineNodeHalo,
+            { backgroundColor: color },
+            haloStyle,
+          ]}
+        />
+      )}
+      <View
+        style={[
+          styles.timelineNodeCore,
+          {
+            backgroundColor: `${color}22`,
+            borderColor: color,
+          },
+        ]}
+      >
+        <Ionicons name={icon} size={13} color={color} />
+      </View>
+    </View>
+  );
+};
+
+const DeviceJourneyTimeline: React.FC<{
+  dev: DeviceRow;
+  subscription?: SubscriberRow;
+  redeemedPromo?: PromoCodeRow;
+}> = ({ dev, subscription, redeemedPromo }) => {
+  const trialEnded = Boolean(
+    dev.trial_ends_at && !isNaN(new Date(dev.trial_ends_at).getTime()) && new Date(dev.trial_ends_at).getTime() <= Date.now()
+  );
+  const promoCode = redeemedPromo?.code || subscription?.promo_code || null;
+  const promoAppliedAt = redeemedPromo?.redeemed_at || (subscription?.promo_code ? subscription.subscribed_at : null);
+  const subRem = calculateRemainingDays(subscription?.expires_at);
+
+  const steps: TimelineStep[] = [
+    {
+      key: 'started',
+      title: 'Device Started',
+      timestamp: formatDateTime(dev.first_opened_at || dev.trial_started_at),
+      subtitle: dev.trial_started_at && dev.first_opened_at && dev.trial_started_at !== dev.first_opened_at
+        ? `Trial began ${formatDateTime(dev.trial_started_at)}`
+        : 'Registered & free trial activated',
+      badge: 'Start',
+      color: '#30D158',
+      icon: 'rocket-outline',
+    },
+    {
+      key: 'trial_end',
+      title: trialEnded ? 'Trial Ended' : 'Trial Ends',
+      timestamp: formatDateTime(dev.trial_ends_at),
+      subtitle: trialEnded ? 'Free trial window completed' : 'Free trial currently active',
+      badge: trialEnded ? 'Ended' : 'Active',
+      color: trialEnded ? '#FF453A' : '#FF9F0A',
+      icon: 'hourglass-outline',
+      isActive: !trialEnded && !dev.is_subscribed,
+    },
+    {
+      key: 'promo',
+      title: 'Promo Applied',
+      timestamp: promoAppliedAt ? formatDateTime(promoAppliedAt) : 'Not applied',
+      subtitle: promoCode
+        ? `Code ${promoCode}${redeemedPromo ? ` • ${formatPromoBenefit(redeemedPromo).detail}` : ''}`
+        : 'No promo code redeemed on this device',
+      badge: promoCode || undefined,
+      color: promoCode ? '#BF5AF2' : '#6E6E73',
+      icon: 'pricetag-outline',
+      isMuted: !promoCode,
+      isActive: Boolean(promoCode && !subscription?.expires_at),
+    },
+  ];
+
+  if (dev.is_subscribed || subscription) {
+    steps.push({
+      key: 'package_end',
+      title: subRem.days === 0 ? 'Monthly Pass Ended' : 'Monthly Pass Ends',
+      timestamp: subscription?.expires_at ? formatDateTime(subscription.expires_at) : 'No expiry set',
+      subtitle: `${subscription?.plan_name || 'Monthly Plan'}${subscription?.expires_at ? ` • ${subRem.label}` : ''}`,
+      badge: subRem.days === 0 ? 'Ended' : 'Enabled',
+      color: subRem.days === 0 ? '#FF453A' : '#0A84FF',
+      icon: 'card-outline',
+      isActive: subRem.days !== 0,
+    });
+  }
+
+  steps.push({
+    key: 'last_active',
+    title: 'Last Active',
+    timestamp: formatDateTime(dev.last_opened_at),
+    subtitle: `${formatRelativeTime(dev.last_opened_at)} • ${dev.open_count ?? 1} total opens`,
+    color: '#64D2FF',
+    icon: 'pulse-outline',
+  });
+
+  return (
+    <View style={styles.profileSectionCard}>
+      <View style={styles.profileSectionHeader}>
+        <Ionicons name="git-commit-outline" size={14} color="#A855F7" />
+        <Text style={styles.profileSectionTitle}>DEVICE JOURNEY TIMELINE</Text>
+      </View>
+
+      <View style={styles.timelineList}>
+        {steps.map((step, idx) => {
+          const isLast = idx === steps.length - 1;
+          const nextColor = !isLast ? steps[idx + 1].color : step.color;
+          return (
+            <Animated.View
+              key={step.key}
+              entering={FadeInRight.delay(idx * 85).springify().damping(15)}
+              style={[styles.timelineRow, step.isMuted && { opacity: 0.65 }]}
+            >
+              <View style={styles.timelineRailCol}>
+                <PulsingTimelineNode color={step.color} isActive={step.isActive} icon={step.icon} />
+                {!isLast && (
+                  <LinearGradient
+                    colors={[`${step.color}99`, `${nextColor}55`]}
+                    start={{ x: 0.5, y: 0 }}
+                    end={{ x: 0.5, y: 1 }}
+                    style={styles.timelineConnector}
+                  />
+                )}
+              </View>
+
+              <View style={[styles.timelineCard, isLast && { marginBottom: 0 }]}>
+                <View style={styles.timelineCardTop}>
+                  <Text style={styles.timelineTitle}>{step.title}</Text>
+                  {step.badge ? (
+                    <View
+                      style={[
+                        styles.timelineBadge,
+                        { backgroundColor: `${step.color}20`, borderColor: `${step.color}55` },
+                      ]}
+                    >
+                      <Text style={[styles.timelineBadgeText, { color: step.color }]}>
+                        {step.badge}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[styles.timelineTimestamp, { color: step.isMuted ? '#8E8E93' : '#FFFFFF' }]}>
+                  {step.timestamp}
+                </Text>
+                {step.subtitle ? (
+                  <Text style={styles.timelineSubtitle}>{step.subtitle}</Text>
+                ) : null}
+              </View>
+            </Animated.View>
+          );
+        })}
+      </View>
+    </View>
+  );
+};
+
 const DeviceListCard = React.memo(({
   dev,
+  subscription,
   index,
   onSelect,
   primaryColor,
 }: {
   dev: DeviceRow;
+  subscription?: SubscriberRow;
   index: number;
   onSelect: (dev: DeviceRow) => void;
   primaryColor: string;
 }) => {
   const scale = useSharedValue(1);
-  const mode = getDeviceModeInfo(dev);
+  const mode = getDeviceModeInfo(dev, subscription);
   const relLast = formatRelativeTime(dev.last_opened_at);
   const subtitleText = dev.username
     ? `${dev.username}${dev.email ? ` • ${dev.email}` : ''}`
@@ -745,6 +989,7 @@ export default function AdminSubscribersScreen() {
               <DeviceListCard
                 key={dev.device_id}
                 dev={dev}
+                subscription={findDeviceSubscription(dev, subscribers)}
                 index={idx}
                 onSelect={handleSelectDevice}
                 primaryColor={theme.primary}
@@ -842,8 +1087,13 @@ export default function AdminSubscribersScreen() {
             <View style={styles.modalDragHandle} />
 
             {selectedDevice && (() => {
-              const mode = getDeviceModeInfo(selectedDevice);
+              const selectedSub = findDeviceSubscription(selectedDevice, subscribers);
+              const redeemedPromo = promoCodes.find(
+                (p) => p.redeemed_by_device_id && p.redeemed_by_device_id === selectedDevice.device_id
+              );
+              const mode = getDeviceModeInfo(selectedDevice, selectedSub);
               const isTrialEnded = mode.label === 'EXPIRED';
+              const subRem = calculateRemainingDays(selectedSub?.expires_at);
               return (
                 <ScrollView
                   style={{ flexShrink: 1 }}
@@ -978,63 +1228,65 @@ export default function AdminSubscribersScreen() {
                     </View>
                   </View>
 
-                  {/* Activity & Trial Timeline 2x2 Grid */}
-                  <View style={styles.profileSectionCard}>
-                    <View style={styles.profileSectionHeader}>
-                      <Ionicons name="calendar-clear-outline" size={14} color="#A1A1AA" />
-                      <Text style={styles.profileSectionTitle}>TIMELINE & TRIAL</Text>
-                    </View>
-                    <View style={styles.profileGrid}>
-                      <View style={styles.profileGridTile}>
-                        <View style={styles.profileGridTileTop}>
-                          <Ionicons name="sparkles-outline" size={13} color="#30D158" />
-                          <Text style={styles.profileGridLabel}>First Opened</Text>
-                        </View>
-                        <Text style={styles.profileGridValue}>
-                          {formatDateTime(selectedDevice.first_opened_at)}
-                        </Text>
+                  {/* Monthly Pass / Subscription Card (shown when subscribed or linked subscription exists) */}
+                  {(selectedDevice.is_subscribed || selectedSub) && (
+                    <View style={styles.profileSectionCard}>
+                      <View style={styles.profileSectionHeader}>
+                        <Ionicons name="card-outline" size={14} color="#30D158" />
+                        <Text style={styles.profileSectionTitle}>MONTHLY PASS</Text>
                       </View>
-
-                      <View style={styles.profileGridTile}>
-                        <View style={styles.profileGridTileTop}>
-                          <Ionicons name="eye-outline" size={13} color="#0A84FF" />
-                          <Text style={styles.profileGridLabel}>Last Used</Text>
+                      <View style={styles.profileGrid}>
+                        <View style={styles.profileGridTile}>
+                          <View style={styles.profileGridTileTop}>
+                            <Ionicons name="checkmark-circle-outline" size={13} color={subRem.days === 0 ? '#FF453A' : '#30D158'} />
+                            <Text style={styles.profileGridLabel}>Monthly Pass</Text>
+                          </View>
+                          <Text style={[styles.profileGridValue, { color: subRem.days === 0 ? '#FF453A' : '#30D158' }]}>
+                            {subRem.days === 0 ? 'Ended' : 'Enabled'}
+                          </Text>
                         </View>
-                        <Text style={styles.profileGridValue}>
-                          {formatDateTime(selectedDevice.last_opened_at)}
-                        </Text>
-                      </View>
 
-                      <View style={styles.profileGridTile}>
-                        <View style={styles.profileGridTileTop}>
-                          <Ionicons name="play-circle-outline" size={13} color="#FFB800" />
-                          <Text style={styles.profileGridLabel}>Trial Started</Text>
+                        <View style={styles.profileGridTile}>
+                          <View style={styles.profileGridTileTop}>
+                            <Ionicons name="ribbon-outline" size={13} color="#0A84FF" />
+                            <Text style={styles.profileGridLabel}>Plan</Text>
+                          </View>
+                          <Text style={styles.profileGridValue}>
+                            {selectedSub?.plan_name || 'Monthly Plan'}
+                          </Text>
                         </View>
-                        <Text style={styles.profileGridValue}>
-                          {formatDateTime(selectedDevice.trial_started_at)}
-                        </Text>
-                      </View>
 
-                      <View style={styles.profileGridTile}>
-                        <View style={styles.profileGridTileTop}>
-                          <Ionicons
-                            name="hourglass-outline"
-                            size={13}
-                            color={isTrialEnded ? '#FF453A' : '#A1A1AA'}
-                          />
-                          <Text style={styles.profileGridLabel}>Trial Ends</Text>
+                        <View style={styles.profileGridTile}>
+                          <View style={styles.profileGridTileTop}>
+                            <Ionicons name="calendar-outline" size={13} color="#FFB800" />
+                            <Text style={styles.profileGridLabel}>Started</Text>
+                          </View>
+                          <Text style={styles.profileGridValue}>
+                            {formatDateTime(selectedSub?.subscribed_at)}
+                          </Text>
                         </View>
-                        <Text
-                          style={[
-                            styles.profileGridValue,
-                            isTrialEnded && { color: '#FF453A' },
-                          ]}
-                        >
-                          {formatDateTime(selectedDevice.trial_ends_at)}
-                        </Text>
+
+                        <View style={styles.profileGridTile}>
+                          <View style={styles.profileGridTileTop}>
+                            <Ionicons name="hourglass-outline" size={13} color={subRem.color} />
+                            <Text style={styles.profileGridLabel}>Package Ends</Text>
+                          </View>
+                          <Text style={[styles.profileGridValue, { color: subRem.color }]}>
+                            {selectedSub?.expires_at
+                              ? `${formatDateTime(selectedSub.expires_at)} (${subRem.label})`
+                              : 'No expiry set'}
+                          </Text>
+                        </View>
                       </View>
                     </View>
-                  </View>
+                  )}
+
+                  {/* Animated Device Journey Timeline (Start, Trial Ended, Promo Applied, Package Ends) */}
+                  <DeviceJourneyTimeline
+                    dev={selectedDevice}
+                    subscription={selectedSub}
+                    redeemedPromo={redeemedPromo}
+                  />
 
                   {/* Hardware ID Badge Card */}
                   <View style={styles.profileSectionCard}>
@@ -2005,6 +2257,86 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
+  },
+  timelineList: {
+    marginTop: 2,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  timelineRailCol: {
+    width: 32,
+    alignItems: 'center',
+  },
+  timelineNodeWrap: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timelineNodeHalo: {
+    position: 'absolute',
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  timelineNodeCore: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timelineConnector: {
+    width: 2,
+    flex: 1,
+    minHeight: 16,
+    borderRadius: 1,
+    marginVertical: 3,
+  },
+  timelineCard: {
+    flex: 1,
+    marginLeft: 10,
+    marginBottom: 10,
+    padding: 11,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.07)',
+  },
+  timelineCardTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 3,
+  },
+  timelineTitle: {
+    color: '#A1A1AA',
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+  },
+  timelineBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  timelineBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+  },
+  timelineTimestamp: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  timelineSubtitle: {
+    color: '#8E8E93',
+    fontSize: 11.5,
+    marginTop: 2,
   },
   adminBadge: {
     paddingHorizontal: 7,

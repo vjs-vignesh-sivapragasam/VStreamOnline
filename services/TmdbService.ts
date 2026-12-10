@@ -238,26 +238,66 @@ class TmdbService {
       const apiKey = this.getApiKey();
       const preferredLang = detectLanguageCode(rawTitle);
       const isSeries = passedType === 'series';
-      const searchEndpoint = isSeries
-        ? `${TMDB_BASE_URL}/search/tv?api_key=${apiKey}&query=${encodeURIComponent(query)}${
-            searchYear ? `&first_air_date_year=${searchYear}` : ''
-          }`
-        : `${TMDB_BASE_URL}/search/movie?api_key=${apiKey}&query=${encodeURIComponent(query)}${
-            searchYear ? `&primary_release_year=${searchYear}` : ''
-          }`;
 
-      const res = await fetch(searchEndpoint);
-      if (res.ok) {
-        const data = await res.json();
-        const best = this.findBestMatch(data.results, query, searchYear, preferredLang);
-        if (best?.poster_path) {
-          const posterUrl = `${TMDB_IMAGE_BASE}/w342${best.poster_path}`;
-          this.posterCache.set(cacheKey, posterUrl);
+      const trySearch = async (endpoint: string): Promise<{ poster: string | null; ok: boolean }> => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 8000);
+        try {
+          const res = await fetch(endpoint, { signal: controller.signal });
+          if (!res.ok) return { poster: null, ok: false };
+          const data = await res.json();
+          const best = this.findBestMatch(data.results, query, searchYear, preferredLang);
+          if (best?.poster_path) {
+            return { poster: `${TMDB_IMAGE_BASE}/w342${best.poster_path}`, ok: true };
+          }
+          const anyWithPoster = Array.isArray(data.results)
+            ? data.results.find((r: any) => r?.poster_path)
+            : null;
+          if (anyWithPoster?.poster_path) {
+            return { poster: `${TMDB_IMAGE_BASE}/w342${anyWithPoster.poster_path}`, ok: true };
+          }
+          return { poster: null, ok: true };
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      const primaryType = isSeries ? 'tv' : 'movie';
+      const yearParam = isSeries ? 'first_air_date_year' : 'primary_release_year';
+      const baseQuery = `api_key=${apiKey}&query=${encodeURIComponent(query)}`;
+
+      let allOk = true;
+      if (searchYear) {
+        const res1 = await trySearch(`${TMDB_BASE_URL}/search/${primaryType}?${baseQuery}&${yearParam}=${searchYear}`);
+        allOk = allOk && res1.ok;
+        if (res1.poster) {
+          this.posterCache.set(cacheKey, res1.poster);
           this.persistPostersDebounced();
-          return posterUrl;
+          return res1.poster;
         }
       }
-      this.posterCache.set(cacheKey, null);
+
+      // Fallback 1: search without year restriction
+      const res2 = await trySearch(`${TMDB_BASE_URL}/search/${primaryType}?${baseQuery}`);
+      allOk = allOk && res2.ok;
+      if (res2.poster) {
+        this.posterCache.set(cacheKey, res2.poster);
+        this.persistPostersDebounced();
+        return res2.poster;
+      }
+
+      // Fallback 2: multi-search across movies and TV shows
+      const res3 = await trySearch(`${TMDB_BASE_URL}/search/multi?${baseQuery}`);
+      allOk = allOk && res3.ok;
+      if (res3.poster) {
+        this.posterCache.set(cacheKey, res3.poster);
+        this.persistPostersDebounced();
+        return res3.poster;
+      }
+
+      if (allOk) {
+        this.posterCache.set(cacheKey, null);
+      }
       return null;
     } catch {
       return null;
@@ -580,6 +620,11 @@ class TmdbService {
           }
         } catch {}
       }
+      if (recommended.length === 0 && rawTmdbRecs.length > 0) {
+        rawTmdbRecs.forEach((r: any) => {
+          if (r?.poster_path) addItem(recommended, r);
+        });
+      }
       if (similar.length < 8) {
         try {
           const popSimUrl = `${TMDB_BASE_URL}/discover/${matchedMediaType}?api_key=${apiKey}&with_original_language=${movieLang}&sort_by=vote_average.desc&vote_count.gte=10&without_movie_ids=${matchedId}`;
@@ -589,6 +634,11 @@ class TmdbService {
             (popSimData.results || []).forEach((s: any) => addItem(similar, s));
           }
         } catch {}
+      }
+      if (similar.length === 0 && rawTmdbSim.length > 0) {
+        rawTmdbSim.forEach((s: any) => {
+          if (s?.poster_path) addItem(similar, s);
+        });
       }
 
       const rawReleaseDate = d.release_date || d.first_air_date || '';
@@ -676,6 +726,35 @@ class TmdbService {
     } catch (err) {
       console.warn('[TmdbService] Error fetching movie details from TMDB:', err);
       return null;
+    }
+  }
+
+  private imdbIdCache = new Map<string, string | null>();
+
+  /**
+   * Lightweight IMDb ID lookup for a TMDB movie/TV ID via /external_ids
+   */
+  async getImdbId(tmdbId: number, mediaType: 'movie' | 'tv' = 'movie'): Promise<string | null> {
+    const key = `${mediaType}_${tmdbId}`;
+    if (this.imdbIdCache.has(key)) {
+      return this.imdbIdCache.get(key)!;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      const apiKey = this.getApiKey();
+      const res = await fetch(`${TMDB_BASE_URL}/${mediaType}/${tmdbId}/external_ids?api_key=${apiKey}`, {
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const imdbId = typeof data?.imdb_id === 'string' && data.imdb_id.trim() ? data.imdb_id.trim() : null;
+      this.imdbIdCache.set(key, imdbId);
+      return imdbId;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

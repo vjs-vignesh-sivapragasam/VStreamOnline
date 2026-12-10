@@ -42,6 +42,24 @@ export function getSupabaseConfig(): { url: string; anonKey: string } | null {
   return { url, anonKey };
 }
 
+function formatSupabasePromoError(rawText: string, fallback: string): string {
+  try {
+    const parsed = JSON.parse(rawText);
+    const code = String(parsed?.code || '');
+    const msg = String(parsed?.message || '');
+    if (code === '42501' || /row-level security/i.test(msg)) {
+      return 'Supabase RLS blocked this action. Run supabase/subscriptions.sql in your Supabase SQL Editor to enable promoCodeDetails insert/update/delete policies.';
+    }
+    if (code === '23505' || /duplicate key/i.test(msg)) {
+      return 'That promo code already exists.';
+    }
+    if (msg) return `${fallback}: ${msg}`;
+  } catch {
+    // non-JSON response
+  }
+  return rawText ? `${fallback}: ${rawText}` : fallback;
+}
+
 export function formatPromoBenefit(promo: PromoCodeRow): {
   badge: string;
   detail: string;
@@ -223,6 +241,10 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
         body: JSON.stringify(payload),
       });
       if (res.ok) {
+        const createdRows = await res.json().catch(() => []);
+        if (Array.isArray(createdRows) && createdRows.length > 0 && onPromoCodesChange) {
+          onPromoCodesChange((prev) => [createdRows[0], ...prev.filter((p) => p.id !== createdRows[0].id)]);
+        }
         setNewPromoCode('');
         const label =
           newPromoType === 'days'
@@ -234,7 +256,7 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
         onRefresh();
       } else {
         const text = await res.text();
-        setPromoActionMsg({ ok: false, text: `Could not create code: ${text}` });
+        setPromoActionMsg({ ok: false, text: formatSupabasePromoError(text, 'Could not create code') });
       }
     } catch {
       setPromoActionMsg({ ok: false, text: 'Network error creating promo code.' });
@@ -317,7 +339,7 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
         onRefresh();
       } else {
         const txt = await res.text();
-        setPromoActionMsg({ ok: false, text: `Failed to update promo: ${txt}` });
+        setPromoActionMsg({ ok: false, text: formatSupabasePromoError(txt, 'Failed to update promo') });
       }
     } catch {
       setPromoActionMsg({ ok: false, text: 'Network error updating promo code.' });
@@ -349,7 +371,8 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
               setPromoActionMsg({ ok: true, text: `Deleted promo code ${promo.code}.` });
               onRefresh();
             } else {
-              setPromoActionMsg({ ok: false, text: 'Failed to delete promo code.' });
+              const txt = await res.text();
+              setPromoActionMsg({ ok: false, text: formatSupabasePromoError(txt, 'Failed to delete promo code') });
             }
           } catch {
             setPromoActionMsg({ ok: false, text: 'Network error deleting promo code.' });

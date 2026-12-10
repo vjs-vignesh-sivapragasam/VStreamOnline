@@ -14,6 +14,7 @@ import {
   ToastAndroid,
   Share,
   Animated,
+  Alert,
 } from 'react-native';
 import { Paths, Directory, File } from 'expo-file-system';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
@@ -1116,7 +1117,7 @@ const TorrentDetails = () => {
   useEffect(() => {
     let cancelled = false;
     setPlayableRecMap({});
-    if (!hasEnabledStreamAddons || rawRecList.length === 0 || isSeries) {
+    if (!hasEnabledStreamAddons || rawRecList.length === 0) {
       setIsCheckingRecPlayability(false);
       return;
     }
@@ -1124,15 +1125,15 @@ const TorrentDetails = () => {
     const candidates = rawRecList.slice(0, 10);
     setIsCheckingRecPlayability(true);
 
+    const recMediaType: 'movie' | 'tv' = isSeries ? 'tv' : 'movie';
+    const addonMediaType: 'movie' | 'series' = isSeries ? 'series' : 'movie';
+
     const checkOne = async (rec: typeof candidates[number]) => {
       try {
-        const info = await Promise.race([
-          tmdbService.getMovieFullInfo(rec.title, rec.year || undefined, 'movie').catch(() => null),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
-        ]);
-        if (cancelled || !info?.imdbId) return;
+        const recImdbId = await tmdbService.getImdbId(rec.id, recMediaType);
+        if (cancelled || !recImdbId) return;
         const streams = await Promise.race([
-          addonService.fetchStreamsForMedia('movie', info.imdbId).catch(() => []),
+          addonService.fetchStreamsForMedia(addonMediaType, recImdbId).catch(() => []),
           new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 5000)),
         ]);
         if (cancelled || !streams || streams.length === 0) return;
@@ -1388,39 +1389,87 @@ const TorrentDetails = () => {
     }
   }, [getMagnetUri]);
 
+  const extractBtihFromMagnet = (magnet?: string): string => {
+    if (!magnet) return '';
+    const m = magnet.match(/xt=urn:btih:([a-fA-F0-9]{40}|[A-Za-z2-7]{32})/i);
+    return m ? m[1] : '';
+  };
+
+  const showDetailedDownloadError = (titleText: string, message: string, item: TorrentItem) => {
+    const magnetUri = getMagnetUri(item);
+    if (Platform.OS !== 'web' && magnetUri && magnetUri.startsWith('magnet:')) {
+      Alert.alert(titleText, message, [
+        { text: 'OK', style: 'cancel' },
+        {
+          text: 'Open in Torrent App',
+          onPress: () => {
+            void handleOpenTorrentApp(item, true);
+          },
+        },
+      ]);
+      return;
+    }
+    showAlert(titleText, message);
+  };
+
   const executeDownload = async (item: TorrentItem, fileIdx: number, fileName?: string, fileLength?: number) => {
     try {
       if (await isHapticsSupported()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       }
-      let streamUrl = '';
-      const validFileIdx = fileIdx >= 0 ? fileIdx : (((item as any).fileIdx !== undefined && (item as any).fileIdx >= 0) ? (item as any).fileIdx : 0);
-      if (!item.infoHash && ((item as any).url || item.magnetUrl?.startsWith('http'))) {
-        streamUrl = (item as any).url || item.magnetUrl;
-      } else {
-        const client = await resolveStreamingServerClient();
-        streamUrl = await client.getStreamingURL(item.infoHash, validFileIdx, item.magnetUrl);
-      }
       const clean = cleanTitle(item.title);
       const finalFileName = fileName || `${clean}.mkv`;
+      const resolvedHash = (item.infoHash || extractBtihFromMagnet(item.magnetUrl)).trim();
+      const validFileIdx = fileIdx >= 0 ? fileIdx : (((item as any).fileIdx !== undefined && (item as any).fileIdx >= 0) ? (item as any).fileIdx : 0);
 
-      await downloadService.startDownload({
-        infoHash: item.infoHash || item.guid,
+      if (!resolvedHash && ((item as any).url || item.magnetUrl?.startsWith('http'))) {
+        const directUrl = (item as any).url || item.magnetUrl;
+        const result = await downloadService.startDirectDownload({
+          id: item.guid || `direct_${Date.now()}`,
+          title: clean,
+          poster: poster ?? tmdbData?.posterUrl ?? '',
+          fileName: finalFileName,
+          streamUrl: directUrl,
+          fileLength,
+        });
+        if (result?.status === 'error') {
+          throw new Error(result.errorMessage || result.statusDetail || 'Direct download failed.');
+        }
+        return;
+      }
+
+      if (!resolvedHash) {
+        throw new Error('Missing torrent infoHash and magnet link for this release.');
+      }
+
+      if (Platform.OS !== 'web') {
+        await ensureEmbeddedServerRunning().catch(() => false);
+      }
+      const client = await resolveStreamingServerClient();
+      const streamUrl = await client.getStreamingURL(resolvedHash, validFileIdx, item.magnetUrl);
+
+      const result = await downloadService.startDownload({
+        infoHash: resolvedHash,
         fileIdx: validFileIdx,
         title: clean,
         poster: poster ?? tmdbData?.posterUrl ?? '',
         fileName: finalFileName,
         streamUrl,
+        magnetUrl: item.magnetUrl,
         fileLength,
       });
+
+      if (result?.status === 'error') {
+        throw new Error(
+          result.errorMessage ||
+            result.statusDetail ||
+            `Streaming server at ${client.getBaseURL()} could not start the download.`
+        );
+      }
       return;
     } catch (err: any) {
-      const magnetUri = getMagnetUri(item);
-      if (magnetUri && magnetUri.startsWith('magnet:')) {
-        await handleOpenTorrentApp(item, true);
-        return;
-      }
-      showAlert('Download Failed', err?.message || 'Could not start download');
+      const detail = err?.message || 'Could not start internal download. Ensure the streaming server is running or check Settings > Streaming Server.';
+      showDetailedDownloadError('Internal Download Failed', detail, item);
     }
   };
 
@@ -1429,13 +1478,18 @@ const TorrentDetails = () => {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
 
-    let clean = cleanTitle(item.title);
+    const clean = cleanTitle(item.title);
     setDownloadingGuid(item.guid);
     try {
-      const clean = cleanTitle(item.title);
-      if (!item.infoHash && ((item as any).url || item.magnetUrl?.startsWith('http'))) {
+      const resolvedHash = (item.infoHash || extractBtihFromMagnet(item.magnetUrl)).trim();
+      if (!resolvedHash && ((item as any).url || item.magnetUrl?.startsWith('http'))) {
         setQualityModalVisible(false);
         await executeDownload(item, -1);
+        return;
+      }
+
+      if (!resolvedHash) {
+        showDetailedDownloadError('Internal Download Failed', 'No torrent infoHash or magnet link found for this item.', item);
         return;
       }
 
@@ -1445,17 +1499,28 @@ const TorrentDetails = () => {
         return;
       }
 
+      if (Platform.OS !== 'web') {
+        ensureEmbeddedServerRunning().catch(() => {});
+      }
+
       const client = await resolveStreamingServerClient();
-      const files = await client.getTorrentFiles(item.infoHash, 4000, item.magnetUrl).catch(() => []);
+      const files = await client.getTorrentFiles(resolvedHash, 8000, item.magnetUrl).catch(() => []);
 
       if (files && files.length > 1) {
         setPendingItem(item);
-        const videoFiles = files.filter((f) => ['mkv', 'mp4', 'avi', 'mov', 'ts', 'webm', 'm4v'].includes(f.name.split('.').pop()?.toLowerCase() || ''));
+        const videoFiles = files.filter((f) => {
+          const lowerName = f.name.toLowerCase();
+          const ext = lowerName.split('.').pop() || '';
+          const isVideo = ['mkv', 'mp4', 'avi', 'mov', 'ts', 'webm', 'm4v'].includes(ext);
+          const isSample = lowerName.includes('sample') && f.length < 100 * 1024 * 1024;
+          return isVideo && !isSample;
+        });
         if (videoFiles.length === 1) {
           await executeDownload(item, videoFiles[0].id, videoFiles[0].name, videoFiles[0].length);
           return;
         }
-        setPickerFiles(videoFiles.length > 0 ? videoFiles : files);
+        const candidates = videoFiles.length > 0 ? videoFiles : [...files].sort((a, b) => b.length - a.length);
+        setPickerFiles(candidates);
         setPickerMode('download');
         setPickerVisible(true);
       } else {
@@ -1464,8 +1529,12 @@ const TorrentDetails = () => {
         const fileLength = files && files.length === 1 ? files[0].length : undefined;
         await executeDownload(item, fileIdx, fileName, fileLength);
       }
-    } catch {
-      await executeDownload(item, -1, `${clean}.mkv`);
+    } catch (err: any) {
+      showDetailedDownloadError(
+        'Internal Download Failed',
+        err?.message || 'Could not resolve torrent files from streaming server.',
+        item
+      );
     } finally {
       setDownloadingGuid(null);
     }
@@ -2077,39 +2146,49 @@ const TorrentDetails = () => {
 
         {/* ?? Section: Recommended Movies ?? */}
         {(() => {
-          const recList = rawRecList.filter((item) => Boolean(playableRecMap[item.id]));
-          if (!hasEnabledStreamAddons && !isSeries) {
-            return (
-              <View style={styles.section}>
-                <View style={styles.recHeaderRow}>
-                  <Text style={[styles.sectionTitle, styles.recSectionTitle]}>
-                    Recommended Movies
-                  </Text>
-                  <View style={styles.recTagPill}>
-                    <Text style={styles.recTagText}>Addons disabled</Text>
+          if (rawRecList.length === 0) {
+            if (!hasEnabledStreamAddons && !isSeries) {
+              return (
+                <View style={styles.section}>
+                  <View style={styles.recHeaderRow}>
+                    <Text style={[styles.sectionTitle, styles.recSectionTitle]}>
+                      Recommended Movies
+                    </Text>
+                    <View style={styles.recTagPill}>
+                      <Text style={styles.recTagText}>Addons disabled</Text>
+                    </View>
                   </View>
+                  <TouchableOpacity
+                    style={styles.recDisabledBanner}
+                    activeOpacity={0.8}
+                    onPress={() => router.push('/settings/addons')}
+                  >
+                    <View style={[styles.recDisabledIconWrap, { backgroundColor: theme.primary + "22" }]}>
+                      <Ionicons name="extension-puzzle-outline" size={18} color={theme.primary} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.recDisabledText}>
+                        All the addons are disabled now. If you want more recommended movies then enable/install the addons as well.
+                      </Text>
+                      <Text style={[styles.recDisabledAction, { color: theme.primary }]}>
+                        Open Addons Settings →
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  style={styles.recDisabledBanner}
-                  activeOpacity={0.8}
-                  onPress={() => router.push('/settings/addons')}
-                >
-                  <View style={[styles.recDisabledIconWrap, { backgroundColor: theme.primary + "22" }]}>
-                    <Ionicons name="extension-puzzle-outline" size={18} color={theme.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.recDisabledText}>
-                      All the addons are disabled now. If you want more recommended movies then enable/install the addons as well.
-                    </Text>
-                    <Text style={[styles.recDisabledAction, { color: theme.primary }]}>
-                      Open Addons Settings →
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </View>
-            );
+              );
+            }
+            return null;
           }
-          if (recList.length === 0 && !isCheckingRecPlayability) return null;
+
+          // Show all TMDB recommendations immediately; promote addon-verified playable titles first
+          const recList = [...rawRecList].sort((a, b) => {
+            const aPlayable = playableRecMap[a.id] ? 1 : 0;
+            const bPlayable = playableRecMap[b.id] ? 1 : 0;
+            return bPlayable - aPlayable;
+          });
+          const verifiedCount = recList.filter((item) => Boolean(playableRecMap[item.id])).length;
+
           return (
             <View style={styles.section}>
               <View style={styles.recHeaderRow}>
@@ -2118,16 +2197,14 @@ const TorrentDetails = () => {
                 </Text>
                 <View style={styles.recTagPill}>
                   <Text style={styles.recTagText}>
-                    {isCheckingRecPlayability ? 'Checking playable addons...' : 'Playable via addons'}
+                    {isCheckingRecPlayability
+                      ? 'Checking addons...'
+                      : verifiedCount > 0
+                      ? `${verifiedCount} playable via addons`
+                      : 'Similar & Recommended'}
                   </Text>
                 </View>
               </View>
-              {recList.length === 0 && isCheckingRecPlayability ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14 }}>
-                  <ActivityIndicator size="small" color={theme.primary} />
-                  <Text style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>Finding playable recommendations...</Text>
-                </View>
-              ) : (
               <FlatList
                 data={recList}
                 keyExtractor={(item) => `rec-${item.id}`}
@@ -2187,7 +2264,6 @@ const TorrentDetails = () => {
                   </TouchableOpacity>
                 )}
               />
-              )}
             </View>
           );
         })()}
@@ -2359,10 +2435,12 @@ const TorrentDetails = () => {
                 const isLast = index === allItems.length - 1;
                 const isLoadingStream = loadingItem === item.guid;
                 const isStartingDownload = downloadingGuid === item.guid;
-                const downloadInfo = activeDownloadsMap[item.infoHash];
+                const resolvedHash = (item.infoHash || extractBtihFromMagnet(item.magnetUrl)).trim();
+                const downloadInfo = activeDownloadsMap[resolvedHash] || activeDownloadsMap[item.guid];
                 const isItemCompleted = downloadInfo?.status === 'completed';
                 const isItemDownloading = downloadInfo?.status === 'downloading';
                 const isItemPaused = downloadInfo?.status === 'paused';
+                const isItemError = downloadInfo?.status === 'error';
                 const isWatchMode = qualityModalMode === 'watch';
 
                 const itemKey = item.guid || item.infoHash;
@@ -2495,6 +2573,15 @@ const TorrentDetails = () => {
                               <Ionicons name="arrow-down" size={10} color="#00e676" />
                               <Text style={styles.qualityDownloadingText}>
                                 {downloadInfo.progress}% • {downloadInfo.speedFormatted || '0 Mbps'}
+                              </Text>
+                            </View>
+                          )}
+
+                          {isItemError && (
+                            <View style={[styles.qualityDownloadingBadge, { backgroundColor: 'rgba(255, 69, 58, 0.16)', borderColor: 'rgba(255, 69, 58, 0.35)' }]}>
+                              <Ionicons name="alert-circle" size={11} color="#ff453a" />
+                              <Text style={[styles.qualityDownloadingText, { color: '#ff453a', flexShrink: 1 }]} numberOfLines={2}>
+                                {downloadInfo.errorMessage || downloadInfo.statusDetail || 'Download failed'}
                               </Text>
                             </View>
                           )}

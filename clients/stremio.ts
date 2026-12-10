@@ -1,4 +1,4 @@
-import { Platform } from 'react-native';
+import { Platform, NativeModules } from 'react-native';
 import Constants from 'expo-constants';
 import { StorageKeys, storageService } from '@/utils/StorageService';
 
@@ -164,6 +164,17 @@ export function getDevHostIp(): string | null {
     const hostUri = Constants.expoConfig?.hostUri;
     if (hostUri) {
       const ip = hostUri.split(':')[0];
+      if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
+        return ip;
+      }
+    }
+  } catch {}
+
+  try {
+    const scriptURL: string | undefined = NativeModules?.SourceCode?.scriptURL;
+    if (scriptURL) {
+      const match = scriptURL.match(/^https?:\/\/([^/:]+)/i);
+      const ip = match?.[1];
       if (ip && ip !== 'localhost' && ip !== '127.0.0.1') {
         return ip;
       }

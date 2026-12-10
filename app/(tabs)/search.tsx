@@ -48,12 +48,30 @@ import { DefaultPosterImgXml } from '@/utils/Svg';
 const PRIME_LOGO = require('@/assets/images/prime-logo.png');
 
 interface OttPlatformConfig {
-  key: 'netflix' | 'prime' | 'disney' | 'appletv' | 'max' | 'hulu';
+  key:
+    | 'netflix'
+    | 'prime'
+    | 'disney'
+    | 'appletv'
+    | 'max'
+    | 'hulu'
+    | 'jiocinema'
+    | 'zee5'
+    | 'sonyliv'
+    | 'sunnxt'
+    | 'aha'
+    | 'hoichoi'
+    | 'crunchyroll'
+    | 'paramount'
+    | 'peacock'
+    | 'lionsgate'
+    | 'mubi';
   name: string;
   providerId: string;
   accentColor: string;
   bgColor: string;
   borderColor: string;
+  defaultRegion?: 'IN' | 'US';
   logoImage?: any;
   svgXml?: string;
 }
@@ -80,6 +98,67 @@ const MAX_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/
 
 const HULU_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
   <text x="20" y="34" fill="#1CE783" font-family="sans-serif" font-size="30" font-weight="900" letter-spacing="0.5">hulu</text>
+</svg>`;
+
+const JIOCINEMA_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="24" cy="24" r="13" fill="#D9008D"/>
+  <path d="M20 18L30 24L20 30V18Z" fill="#FFFFFF"/>
+  <text x="44" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="900" letter-spacing="0.3">Jio</text>
+</svg>`;
+
+const ZEE5_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="14" y="34" fill="#FFFFFF" font-family="sans-serif" font-size="28" font-weight="900" letter-spacing="1">ZEE</text>
+  <text x="72" y="34" fill="#A855F7" font-family="sans-serif" font-size="30" font-weight="900">5</text>
+</svg>`;
+
+const SONYLIV_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="12" y="32" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="800">Sony</text>
+  <text x="66" y="32" fill="#F59E0B" font-family="sans-serif" font-size="24" font-weight="900">LIV</text>
+</svg>`;
+
+const SUNNXT_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="22" cy="24" r="10" fill="#FF6B00"/>
+  <text x="38" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="20" font-weight="900" letter-spacing="0.4">SUN</text>
+</svg>`;
+
+const AHA_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="20" y="35" fill="#FF6D00" font-family="sans-serif" font-size="32" font-weight="900" letter-spacing="0.5">aha</text>
+</svg>`;
+
+const HOICHOI_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="33" fill="#FF2E63" font-family="sans-serif" font-size="24" font-weight="900" letter-spacing="0.4">hoichoi</text>
+</svg>`;
+
+const CRUNCHYROLL_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="30" cy="24" r="14" fill="#F47521"/>
+  <circle cx="33" cy="22" r="6" fill="#1A0E05"/>
+  <text x="52" y="31" fill="#F47521" font-family="sans-serif" font-size="20" font-weight="900">CR</text>
+</svg>`;
+
+const PARAMOUNT_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M36 12L24 36H48L36 12Z" fill="#0064FF"/>
+  <path d="M22 14C28 9 44 9 50 14" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="56" y="33" fill="#FFFFFF" font-family="sans-serif" font-size="22" font-weight="900">+</text>
+</svg>`;
+
+const PEACOCK_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="32" fill="#FFFFFF" font-family="sans-serif" font-size="21" font-weight="800">peacock</text>
+  <circle cx="102" cy="18" r="3" fill="#F59E0B"/>
+  <circle cx="102" cy="26" r="3" fill="#10B981"/>
+  <circle cx="102" cy="34" r="3" fill="#3B82F6"/>
+</svg>`;
+
+const LIONSGATE_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <text x="10" y="25" fill="#FFFFFF" font-family="sans-serif" font-size="14" font-weight="900" letter-spacing="1">LIONSGATE</text>
+  <text x="10" y="40" fill="#F59E0B" font-family="sans-serif" font-size="12" font-weight="800" letter-spacing="2">PLAY</text>
+</svg>`;
+
+const MUBI_SVG = `<svg viewBox="0 0 120 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="22" cy="18" r="4" fill="#FFFFFF"/>
+  <circle cx="34" cy="18" r="4" fill="#FFFFFF"/>
+  <circle cx="22" cy="30" r="4" fill="#FFFFFF"/>
+  <circle cx="34" cy="30" r="4" fill="#FFFFFF"/>
+  <text x="46" y="31" fill="#FFFFFF" font-family="sans-serif" font-size="21" font-weight="900" letter-spacing="1.2">MUBI</text>
 </svg>`;
 
 const OTT_PLATFORMS: OttPlatformConfig[] = [
@@ -135,7 +214,116 @@ const OTT_PLATFORMS: OttPlatformConfig[] = [
     accentColor: '#1CE783',
     bgColor: '#081D14',
     borderColor: 'rgba(28, 231, 131, 0.35)',
+    defaultRegion: 'US',
     svgXml: HULU_SVG,
+  },
+  {
+    key: 'jiocinema',
+    name: 'JioCinema',
+    providerId: '220',
+    accentColor: '#D9008D',
+    bgColor: '#24061B',
+    borderColor: 'rgba(217, 0, 141, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: JIOCINEMA_SVG,
+  },
+  {
+    key: 'zee5',
+    name: 'ZEE5',
+    providerId: '232',
+    accentColor: '#A855F7',
+    bgColor: '#1A0B2E',
+    borderColor: 'rgba(168, 85, 247, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: ZEE5_SVG,
+  },
+  {
+    key: 'sonyliv',
+    name: 'SonyLIV',
+    providerId: '237',
+    accentColor: '#F59E0B',
+    bgColor: '#1F1406',
+    borderColor: 'rgba(245, 158, 11, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: SONYLIV_SVG,
+  },
+  {
+    key: 'sunnxt',
+    name: 'Sun NXT',
+    providerId: '309',
+    accentColor: '#FF6B00',
+    bgColor: '#261004',
+    borderColor: 'rgba(255, 107, 0, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: SUNNXT_SVG,
+  },
+  {
+    key: 'aha',
+    name: 'Aha',
+    providerId: '532',
+    accentColor: '#FF6D00',
+    bgColor: '#241004',
+    borderColor: 'rgba(255, 109, 0, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: AHA_SVG,
+  },
+  {
+    key: 'hoichoi',
+    name: 'Hoichoi',
+    providerId: '315',
+    accentColor: '#FF2E63',
+    bgColor: '#260611',
+    borderColor: 'rgba(255, 46, 99, 0.42)',
+    defaultRegion: 'IN',
+    svgXml: HOICHOI_SVG,
+  },
+  {
+    key: 'crunchyroll',
+    name: 'Crunchyroll',
+    providerId: '283',
+    accentColor: '#F47521',
+    bgColor: '#261205',
+    borderColor: 'rgba(244, 117, 33, 0.42)',
+    svgXml: CRUNCHYROLL_SVG,
+  },
+  {
+    key: 'paramount',
+    name: 'Paramount+',
+    providerId: '531',
+    accentColor: '#0064FF',
+    bgColor: '#051436',
+    borderColor: 'rgba(0, 100, 255, 0.42)',
+    defaultRegion: 'US',
+    svgXml: PARAMOUNT_SVG,
+  },
+  {
+    key: 'peacock',
+    name: 'Peacock',
+    providerId: '386',
+    accentColor: '#F59E0B',
+    bgColor: '#18181D',
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    defaultRegion: 'US',
+    svgXml: PEACOCK_SVG,
+  },
+  {
+    key: 'lionsgate',
+    name: 'Lionsgate Play',
+    providerId: '561',
+    accentColor: '#F59E0B',
+    bgColor: '#1C1406',
+    borderColor: 'rgba(245, 158, 11, 0.38)',
+    defaultRegion: 'IN',
+    svgXml: LIONSGATE_SVG,
+  },
+  {
+    key: 'mubi',
+    name: 'MUBI',
+    providerId: '11',
+    accentColor: '#3B82F6',
+    bgColor: '#0A1633',
+    borderColor: 'rgba(59, 130, 246, 0.4)',
+    svgXml: MUBI_SVG,
   },
 ];
 
@@ -524,76 +712,96 @@ const PaginationControls = ({
         )}
       </View>
 
-      {/* Pagination button bar: Previous | 1 | 2 | 3 | … | N | Next */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.paginationBar}
-      >
+      {/* Pagination button bar: Prev | scrollable page pills | Next */}
+      <View style={styles.paginationControlsRow}>
         <TouchableOpacity
           style={[styles.navBtn, currentPage <= 1 && styles.navBtnDisabled]}
           onPress={handlePrev}
           disabled={currentPage <= 1}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
           <Ionicons
             name="chevron-back"
-            size={16}
-            color={currentPage <= 1 ? '#444' : '#ffffff'}
+            size={15}
+            color={currentPage <= 1 ? '#555' : '#ffffff'}
           />
           <Text style={[styles.navBtnText, currentPage <= 1 && styles.navBtnTextDisabled]}>
-            Previous
+            Prev
           </Text>
         </TouchableOpacity>
 
-        {pages.map((item: number | '...', index: number) => {
-          if (item === '...') {
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.paginationBar}
+          style={styles.paginationScroll}
+        >
+          {pages.map((item: number | '...', index: number) => {
+            if (item === '...') {
+              return (
+                <TouchableOpacity
+                  key={`ellipsis-${index}`}
+                  style={styles.ellipsisBtn}
+                  onPress={onOpenJumpModal}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.ellipsisText}>…</Text>
+                </TouchableOpacity>
+              );
+            }
+
+            const isActive = item === currentPage;
             return (
               <TouchableOpacity
-                key={`ellipsis-${index}`}
-                style={styles.ellipsisBtn}
-                onPress={onOpenJumpModal}
-                activeOpacity={0.7}
+                key={`page-${item}`}
+                style={[
+                  styles.pageBtn,
+                  isActive && {
+                    backgroundColor: theme.primary,
+                    borderColor: theme.primary,
+                    shadowColor: theme.primary,
+                    shadowOpacity: 0.35,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 2 },
+                  },
+                ]}
+                onPress={() => handlePageSelect(item)}
+                activeOpacity={0.75}
               >
-                <Text style={styles.ellipsisText}>…</Text>
+                <Text style={[styles.pageBtnText, isActive && styles.pageBtnTextActive]}>
+                  {item}
+                </Text>
               </TouchableOpacity>
             );
-          }
-
-          const isActive = item === currentPage;
-          return (
-            <TouchableOpacity
-              key={`page-${item}`}
-              style={[
-                styles.pageBtn,
-                isActive && { backgroundColor: theme.primary, borderColor: theme.primary },
-              ]}
-              onPress={() => handlePageSelect(item)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.pageBtnText, isActive && styles.pageBtnTextActive]}>
-                {item}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+          })}
+        </ScrollView>
 
         <TouchableOpacity
-          style={[styles.navBtn, currentPage >= totalPages && styles.navBtnDisabled]}
+          style={[
+            styles.navBtn,
+            currentPage < totalPages
+              ? { backgroundColor: theme.primary, borderColor: theme.primary }
+              : styles.navBtnDisabled,
+          ]}
           onPress={handleNext}
           disabled={currentPage >= totalPages}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
-          <Text style={[styles.navBtnText, currentPage >= totalPages && styles.navBtnTextDisabled]}>
+          <Text
+            style={[
+              styles.navBtnText,
+              currentPage < totalPages ? { color: '#000000', fontWeight: '700' } : styles.navBtnTextDisabled,
+            ]}
+          >
             Next
           </Text>
           <Ionicons
             name="chevron-forward"
-            size={16}
-            color={currentPage >= totalPages ? '#444' : '#ffffff'}
+            size={15}
+            color={currentPage >= totalPages ? '#555' : '#000000'}
           />
         </TouchableOpacity>
-      </ScrollView>
+      </View>
     </View>
   );
 };
@@ -693,6 +901,7 @@ const SearchScreen = () => {
   const [liveSearchResults, setLiveSearchResults] = useState<GroupedItem[]>([]);
   const [isSearchingLive, setIsSearchingLive]     = useState(false);
   const [isSearchFocused, setIsSearchFocused]     = useState(false);
+  const [showSearchBar, setShowSearchBar]         = useState(false);
   const searchBarScale = useSharedValue(1);
   const pulseScale = useSharedValue(1);
 
@@ -950,6 +1159,8 @@ const SearchScreen = () => {
       if (await isHapticsSupported()) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
+      const targetRegion = platform.defaultRegion ?? ottRegion;
+      setOttRegion(targetRegion);
       setActiveOtt(platform);
       setShowAddons(false);
       setShowRecentlyAdded(false);
@@ -959,7 +1170,7 @@ const SearchScreen = () => {
       setOttPage(1);
       setOttItems([]);
       setOttCategorySections([]);
-      loadOttCategories(platform, ottRegion);
+      loadOttCategories(platform, targetRegion);
     },
     [loadOttCategories, ottRegion]
   );
@@ -1476,62 +1687,98 @@ const SearchScreen = () => {
         <Animated.View entering={FadeInDown.duration(360)} style={styles.headerContainer}>
           <View style={styles.headerRow}>
             <View style={styles.headerTitleCol}>
-              <Text style={styles.headerTitle}>Search</Text>
-              <Text style={styles.headerSubtitle}>Instant movies, series & streaming catalogs</Text>
+              <Text style={styles.headerTitle} numberOfLines={1}>Search</Text>
             </View>
-            {isTamilMvWorking && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <TouchableOpacity
-                  style={[
-                    styles.headerAddonPill,
-                    {
-                      backgroundColor: 'rgba(255, 255, 255, 0.07)',
-                      borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.14)',
-                    },
-                  ]}
-                  onPress={handleOpenWebView}
-                  activeOpacity={0.75}
-                  accessibilityLabel="Web View"
-                >
-                  <Ionicons name="globe-outline" size={14} color={theme.primaryLight || theme.primary} />
-                  <Text style={styles.headerAddonPillText}>Web View</Text>
-                </TouchableOpacity>
+            <View style={styles.headerActionsRow}>
+              {isTamilMvWorking && (
+                <>
+                  <TouchableOpacity
+                    style={[
+                      styles.headerAddonPill,
+                      {
+                        backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                        borderColor: theme.cardBorder || 'rgba(255, 255, 255, 0.14)',
+                      },
+                    ]}
+                    onPress={handleOpenWebView}
+                    activeOpacity={0.75}
+                    accessibilityLabel="Web View"
+                  >
+                    <Ionicons name="globe-outline" size={14} color={theme.primaryLight || theme.primary} />
+                    <Text style={styles.headerAddonPillText}>Web View</Text>
+                  </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.headerAddonPill,
-                    {
-                      backgroundColor: showRecentlyAdded ? theme.primary : 'rgba(255, 255, 255, 0.07)',
-                      borderColor: showRecentlyAdded ? theme.primary : (theme.cardBorder || 'rgba(255, 255, 255, 0.14)'),
-                    },
-                  ]}
-                  onPress={handleRecentlyAddedPress}
-                  activeOpacity={0.75}
-                  disabled={isLoadingRecent}
-                  accessibilityLabel="Recently Added"
-                >
-                  {isLoadingRecent ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <Ionicons
-                      name="time-outline"
-                      size={14}
-                      color={showRecentlyAdded ? '#000000' : (theme.primaryLight || theme.primary)}
-                    />
-                  )}
-                  <Text style={[styles.headerAddonPillText, showRecentlyAdded && { color: '#000000' }]}>
-                    Recent
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            )}
+                  <TouchableOpacity
+                    style={[
+                      styles.headerAddonPill,
+                      {
+                        backgroundColor: showRecentlyAdded ? theme.primary : 'rgba(255, 255, 255, 0.07)',
+                        borderColor: showRecentlyAdded ? theme.primary : (theme.cardBorder || 'rgba(255, 255, 255, 0.14)'),
+                      },
+                    ]}
+                    onPress={handleRecentlyAddedPress}
+                    activeOpacity={0.75}
+                    disabled={isLoadingRecent}
+                    accessibilityLabel="Recently Added"
+                  >
+                    {isLoadingRecent ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Ionicons
+                        name="time-outline"
+                        size={14}
+                        color={showRecentlyAdded ? '#000000' : (theme.primaryLight || theme.primary)}
+                      />
+                    )}
+                    <Text style={[styles.headerAddonPillText, showRecentlyAdded && { color: '#000000' }]}>
+                      Recent
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              <TouchableOpacity
+                style={[
+                  styles.headerSearchIconBtn,
+                  {
+                    backgroundColor: (showSearchBar || query.trim().length > 0)
+                      ? theme.primary
+                      : 'rgba(255, 255, 255, 0.07)',
+                    borderColor: (showSearchBar || query.trim().length > 0)
+                      ? theme.primary
+                      : (theme.cardBorder || 'rgba(255, 255, 255, 0.14)'),
+                  },
+                ]}
+                onPress={async () => {
+                  if (await isHapticsSupported()) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  }
+                  if (showSearchBar && query.trim().length === 0) {
+                    setShowSearchBar(false);
+                  } else {
+                    setShowSearchBar(true);
+                  }
+                }}
+                activeOpacity={0.75}
+                accessibilityLabel={showSearchBar ? 'Hide search box' : 'Show search box'}
+              >
+                <Ionicons
+                  name={showSearchBar && query.trim().length === 0 ? 'close' : 'search-outline'}
+                  size={17}
+                  color={(showSearchBar || query.trim().length > 0) ? '#000000' : (theme.primaryLight || theme.primary)}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
+          <Text style={styles.headerSubtitle} numberOfLines={1}>
+            Instant movies, series & streaming catalogs
+          </Text>
         </Animated.View>
       )}
 
-      {/* Always-Visible Animated Glassmorphic Search Bar (hidden when browsing an OTT platform) */}
-      {(!activeOtt || query.trim().length > 0) && (
-        <Animated.View entering={FadeInDown.delay(60).duration(360)} style={[styles.searchSection, searchBarAnimStyle]}>
+      {/* Search Bar (shown when top search icon is tapped or a query is active) */}
+      {((!activeOtt && showSearchBar) || query.trim().length > 0) && (
+        <Animated.View entering={FadeInDown.delay(40).duration(260)} style={[styles.searchSection, searchBarAnimStyle]}>
           <View
             style={[
               styles.searchInputContainer,
@@ -1553,6 +1800,7 @@ const SearchScreen = () => {
               />
             </View>
             <TextInput
+              autoFocus={showSearchBar && query.trim().length === 0}
               style={styles.searchInput}
               placeholder="Search movies, series, addons?"
               placeholderTextColor="#6E6E73"
@@ -1958,7 +2206,7 @@ const SearchScreen = () => {
                           isSelected && styles.catalogPillTextActive,
                         ]}
                       >
-                        {cat.addonName}: {cat.catalogName}
+                        {cat.addonName}: {cat.catalogName} ({cat.type})
                       </Text>
                     </TouchableOpacity>
                   );
@@ -2402,15 +2650,28 @@ const SearchScreen = () => {
                   <TouchableOpacity
                     style={[
                       styles.addonPageButton,
-                      { borderColor: theme.cardBorder, backgroundColor: theme.iconBg },
-                      ottPage >= ottTotalPages && { opacity: 0.4 },
+                      ottPage < ottTotalPages
+                        ? { backgroundColor: theme.primary, borderColor: theme.primary }
+                        : { borderColor: 'rgba(255,255,255,0.1)', backgroundColor: 'rgba(255,255,255,0.04)', opacity: 0.4 },
                     ]}
                     onPress={() => handleOttPageChange(ottPage + 1)}
                     disabled={ottPage >= ottTotalPages || isLoadingOtt}
-                    activeOpacity={0.7}
+                    activeOpacity={0.75}
                   >
-                    <Text style={[styles.addonPageButtonText, { color: '#ffffff' }]}>Next</Text>
-                    <Ionicons name="chevron-forward" size={16} color="#ffffff" style={{ marginLeft: 4 }} />
+                    <Text
+                      style={[
+                        styles.addonPageButtonText,
+                        { color: ottPage < ottTotalPages ? '#000000' : '#8E8E93', fontWeight: '700' },
+                      ]}
+                    >
+                      Next
+                    </Text>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={15}
+                      color={ottPage < ottTotalPages ? '#000000' : '#8E8E93'}
+                      style={{ marginLeft: 4 }}
+                    />
                   </TouchableOpacity>
                 </View>
               </View>
@@ -2651,15 +2912,22 @@ const styles = StyleSheet.create({
   },
   headerTitleCol: {
     flex: 1,
-    paddingRight: 12,
+    paddingRight: 10,
+  },
+  headerActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
   },
   headerAddonPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 20,
+    justifyContent: 'center',
+    height: 36,
+    gap: 5,
+    paddingHorizontal: 11,
+    borderRadius: 18,
     borderWidth: 1,
   },
   headerAddonPillText: {
@@ -3193,20 +3461,29 @@ const styles = StyleSheet.create({
     padding: 6,
     marginRight: 6,
   },
-  addonPaginationBar: {
-    flexDirection: 'row',
+  headerSearchIconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 16,
+  },
+  addonPaginationBar: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
     marginTop: 20,
     marginBottom: 10,
+    paddingHorizontal: 4,
   },
   addonPageButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
+    paddingVertical: 9,
+    paddingHorizontal: 18,
+    borderRadius: 22,
     borderWidth: 1,
   },
   addonPageButtonText: {
@@ -3300,6 +3577,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
+  paginationControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  paginationScroll: {
+    flex: 1,
+  },
   paginationBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3309,11 +3594,11 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   pageBtn: {
-    minWidth: 38,
-    height: 38,
+    minWidth: 36,
+    height: 36,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: '#18181a',
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
@@ -3325,12 +3610,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pageBtnTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
+    color: '#000000',
+    fontWeight: '800',
   },
   ellipsisBtn: {
-    minWidth: 32,
-    height: 38,
+    minWidth: 28,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -3342,12 +3627,12 @@ const styles = StyleSheet.create({
   navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#18181a',
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
     gap: 4,
   },
   navBtnDisabled: {

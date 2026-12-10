@@ -182,73 +182,96 @@ const PaginationControls = ({
         )}
       </View>
 
-      {/* Pagination button bar: Previous | 1 | 2 | 3 | … | N | Next */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.paginationBar}
-      >
+      {/* Pagination button bar: Prev | scrollable page pills | Next */}
+      <View style={styles.paginationControlsRow}>
         <TouchableOpacity
           style={[styles.navBtn, currentPage <= 1 && styles.navBtnDisabled]}
           onPress={handlePrev}
           disabled={currentPage <= 1}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
           <Ionicons
             name="chevron-back"
-            size={16}
-            color={currentPage <= 1 ? '#444' : '#ffffff'}
+            size={15}
+            color={currentPage <= 1 ? '#555' : '#ffffff'}
           />
           <Text style={[styles.navBtnText, currentPage <= 1 && styles.navBtnTextDisabled]}>
-            Previous
+            Prev
           </Text>
         </TouchableOpacity>
 
-        {pages.map((item, index) => {
-          if (item === '...') {
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.paginationBar}
+          style={styles.paginationScroll}
+        >
+          {pages.map((item, index) => {
+            if (item === '...') {
+              return (
+                <TouchableOpacity
+                  key={`ellipsis-${index}`}
+                  style={styles.ellipsisBtn}
+                  onPress={onOpenJumpModal}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.ellipsisText}>…</Text>
+                </TouchableOpacity>
+              );
+            }
+
+            const isActive = item === currentPage;
             return (
               <TouchableOpacity
-                key={`ellipsis-${index}`}
-                style={styles.ellipsisBtn}
-                onPress={onOpenJumpModal}
-                activeOpacity={0.7}
+                key={`page-${item}`}
+                style={[
+                  styles.pageBtn,
+                  isActive && {
+                    backgroundColor: theme.primary,
+                    borderColor: theme.primary,
+                    shadowColor: theme.primary,
+                    shadowOpacity: 0.35,
+                    shadowRadius: 8,
+                    shadowOffset: { width: 0, height: 2 },
+                  },
+                ]}
+                onPress={() => handlePageSelect(item)}
+                activeOpacity={0.75}
               >
-                <Text style={styles.ellipsisText}>…</Text>
+                <Text style={[styles.pageBtnText, isActive && styles.pageBtnTextActive]}>
+                  {item}
+                </Text>
               </TouchableOpacity>
             );
-          }
-
-          const isActive = item === currentPage;
-          return (
-            <TouchableOpacity
-              key={`page-${item}`}
-              style={[styles.pageBtn, isActive && { backgroundColor: theme.primary, borderColor: theme.primary }]}
-              onPress={() => handlePageSelect(item)}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.pageBtnText, isActive && styles.pageBtnTextActive]}>
-                {item}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+          })}
+        </ScrollView>
 
         <TouchableOpacity
-          style={[styles.navBtn, currentPage >= totalPages && styles.navBtnDisabled]}
+          style={[
+            styles.navBtn,
+            currentPage < totalPages
+              ? { backgroundColor: theme.primary, borderColor: theme.primary }
+              : styles.navBtnDisabled,
+          ]}
           onPress={handleNext}
           disabled={currentPage >= totalPages}
-          activeOpacity={0.7}
+          activeOpacity={0.75}
         >
-          <Text style={[styles.navBtnText, currentPage >= totalPages && styles.navBtnTextDisabled]}>
+          <Text
+            style={[
+              styles.navBtnText,
+              currentPage < totalPages ? { color: '#000000', fontWeight: '700' } : styles.navBtnTextDisabled,
+            ]}
+          >
             Next
           </Text>
           <Ionicons
             name="chevron-forward"
-            size={16}
-            color={currentPage >= totalPages ? '#444' : '#ffffff'}
+            size={15}
+            color={currentPage >= totalPages ? '#555' : '#000000'}
           />
         </TouchableOpacity>
-      </ScrollView>
+      </View>
     </View>
   );
 };
@@ -808,6 +831,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
+  paginationControlsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  paginationScroll: {
+    flex: 1,
+  },
   paginationBar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -817,11 +848,11 @@ const styles = StyleSheet.create({
     flexGrow: 1,
   },
   pageBtn: {
-    minWidth: 38,
-    height: 38,
+    minWidth: 36,
+    height: 36,
     paddingHorizontal: 10,
-    borderRadius: 8,
-    backgroundColor: '#18181a',
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
     justifyContent: 'center',
@@ -837,12 +868,12 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pageBtnTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
+    color: '#000000',
+    fontWeight: '800',
   },
   ellipsisBtn: {
-    minWidth: 32,
-    height: 38,
+    minWidth: 28,
+    height: 36,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -854,12 +885,12 @@ const styles = StyleSheet.create({
   navBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 38,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    backgroundColor: '#18181a',
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.07)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.1)',
+    borderColor: 'rgba(255, 255, 255, 0.14)',
     gap: 4,
   },
   navBtnDisabled: {

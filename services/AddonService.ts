@@ -187,15 +187,25 @@ class AddonService {
    */
   public cleanManifestUrl(rawUrl: string): string {
     let url = (rawUrl || '').trim();
+    if (!url) return '';
+    if (url.startsWith('manual://')) {
+      return url.replace(/\/+$/, '');
+    }
     if (url.startsWith('stremio://')) {
       url = 'https://' + url.slice('stremio://'.length);
+    } else if (!/^https?:\/\//i.test(url)) {
+      url = 'https://' + url;
     }
-    // Remove trailing slashes
-    url = url.replace(/\/+$/, '');
-    if (!url.endsWith('/manifest.json')) {
-      url = url + '/manifest.json';
+
+    const qIdx = url.search(/[?#]/);
+    const base = qIdx >= 0 ? url.slice(0, qIdx) : url;
+    const suffix = qIdx >= 0 ? url.slice(qIdx) : '';
+    const cleanBase = base.replace(/\/+$/, '');
+
+    if (/\.json$/i.test(cleanBase)) {
+      return `${cleanBase}${suffix}`;
     }
-    return url;
+    return `${cleanBase}/manifest.json${suffix}`;
   }
 
   /**
@@ -213,8 +223,8 @@ class AddonService {
           if (this.addons.length !== parsed.length) {
             storageService.setItem(StorageKeys.ADDONS_KEY, JSON.stringify(this.addons));
           }
-          if (!storageService.getItem('vplex_presets_seeded_v4')) {
-            storageService.setItem('vplex_presets_seeded_v4', '1');
+          if (!storageService.getItem('vplex_presets_seeded_v5')) {
+            storageService.setItem('vplex_presets_seeded_v5', '1');
             void this.initializeDefaults();
           }
           return this.addons;
@@ -233,7 +243,7 @@ class AddonService {
 
   private async initializeDefaults() {
     try {
-      storageService.setItem('vplex_presets_seeded_v4', '1');
+      storageService.setItem('vplex_presets_seeded_v5', '1');
       for (const preset of DEFAULT_PRESET_ADDONS) {
         const normalized = this.cleanManifestUrl(preset.manifestUrl);
         const alreadyInstalled = this.addons.some(
@@ -274,10 +284,80 @@ class AddonService {
   }
 
   /**
-   * Fetches manifest from URL and installs the addon
+   * Installs an addon from raw JSON (either a StremioManifest, an { transportUrl, manifest } object, or an array of them)
+   */
+  public installAddonFromJson(rawJson: string): InstalledAddon {
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawJson.trim());
+    } catch {
+      throw new Error('Invalid JSON format. Please paste a valid manifest JSON or manifest.json URL.');
+    }
+
+    const entries = Array.isArray(parsed) ? parsed : [parsed];
+    if (entries.length === 0) {
+      throw new Error('JSON array is empty.');
+    }
+
+    let firstInstalled: InstalledAddon | null = null;
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object') continue;
+      const manifestObj: StremioManifest =
+        entry.manifest && typeof entry.manifest === 'object' ? entry.manifest : entry;
+
+      if (!manifestObj.id || !manifestObj.name) {
+        throw new Error('Invalid addon manifest: missing id or name.');
+      }
+
+      const normalizedManifest: StremioManifest = {
+        ...manifestObj,
+        version: manifestObj.version || '1.0.0',
+        resources: Array.isArray(manifestObj.resources) ? manifestObj.resources : [],
+        types: Array.isArray(manifestObj.types) ? manifestObj.types : [],
+      };
+
+      const rawTransport =
+        (typeof entry.transportUrl === 'string' && entry.transportUrl.trim()) ||
+        (typeof entry.url === 'string' && entry.url.trim()) ||
+        (typeof (manifestObj as any).transportUrl === 'string' && (manifestObj as any).transportUrl.trim()) ||
+        POPULAR_ADDONS.find((p) => p.id.toLowerCase() === normalizedManifest.id.toLowerCase())?.manifestUrl ||
+        `manual://${normalizedManifest.id}`;
+
+      const cleanUrl = this.cleanManifestUrl(rawTransport);
+      const newAddon: InstalledAddon = {
+        transportUrl: cleanUrl,
+        manifest: normalizedManifest,
+        enabled: entry.enabled !== undefined ? Boolean(entry.enabled) : true,
+        installedAt: Date.now(),
+      };
+
+      const filtered = this.addons.filter(
+        (a) =>
+          this.cleanManifestUrl(a.transportUrl).toLowerCase() !== cleanUrl.toLowerCase() &&
+          (a.manifest?.id || '').toLowerCase() !== normalizedManifest.id.toLowerCase()
+      );
+      this.addons = this.deduplicateAddons([...filtered, newAddon]);
+      if (!firstInstalled) firstInstalled = newAddon;
+    }
+
+    if (!firstInstalled) {
+      throw new Error('No valid addon manifest found in JSON.');
+    }
+
+    this.saveAddons();
+    return firstInstalled;
+  }
+
+  /**
+   * Fetches manifest from URL (or parses pasted JSON) and installs the addon
    */
   public async installAddon(rawUrl: string, silent = false): Promise<InstalledAddon> {
-    const cleanUrl = this.cleanManifestUrl(rawUrl);
+    const trimmed = (rawUrl || '').trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return this.installAddonFromJson(trimmed);
+    }
+
+    const cleanUrl = this.cleanManifestUrl(trimmed);
 
     // Check if already installed
     const existing = this.addons.find((a) => a.transportUrl === cleanUrl);
@@ -386,6 +466,12 @@ class AddonService {
     return options;
   }
 
+  private getAddonBaseUrl(transportUrl: string): string {
+    const qIdx = transportUrl.search(/[?#]/);
+    const base = qIdx >= 0 ? transportUrl.slice(0, qIdx) : transportUrl;
+    return base.replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
+  }
+
   /**
    * Fetch movies/series from an addon catalog endpoint
    * GET /catalog/{type}/{id}.json or /catalog/{type}/{id}/skip={number}.json or /catalog/{type}/{id}/search={query}.json
@@ -397,7 +483,10 @@ class AddonService {
     skip: number = 0,
     search?: string
   ): Promise<StremioMetaItem[]> {
-    const baseUrl = addon.transportUrl.replace(/\/manifest\.json$/, '');
+    if (addon.transportUrl.startsWith('manual://')) {
+      return [];
+    }
+    const baseUrl = this.getAddonBaseUrl(addon.transportUrl);
     let endpoint = `${baseUrl}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(catalogId)}`;
 
     if (search && search.trim().length > 0) {
@@ -476,7 +565,8 @@ class AddonService {
     if (streamAddons.length === 0) return [];
 
     const promises = streamAddons.map(async (addon) => {
-      const baseUrl = addon.transportUrl.replace(/\/manifest\.json$/, '');
+      if (addon.transportUrl.startsWith('manual://')) return [];
+      const baseUrl = this.getAddonBaseUrl(addon.transportUrl);
       const endpoint = `${baseUrl}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
 
       const controller = new AbortController();

@@ -89,10 +89,20 @@ function schedulePersistGlobalPosterCache() {
   }, 2500);
 }
 
+function normalizePosterUrl(url?: string | null): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed || trimmed === 'null' || trimmed === 'undefined' || trimmed === 'N/A') return null;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (trimmed.startsWith('http://')) return `https://${trimmed.slice(7)}`;
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  return null;
+}
+
 class PosterFetchQueue {
   private queue: (() => Promise<void>)[] = [];
   private activeCount = 0;
-  private maxConcurrent = 10;
+  private maxConcurrent = 5;
 
   enqueue(fn: () => Promise<void>) {
     this.queue.push(fn);
@@ -133,42 +143,54 @@ const PosterItem = React.memo(({
   const [imgError, setImgError] = useState(false);
   const [triedTmdbFallback, setTriedTmdbFallback] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
+  const mountedRef = React.useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const titleKey = useMemo(() => {
     return `${(item.name || '').toLowerCase().trim()}_${item.year || ''}_${item.type}`;
   }, [item.name, item.year, item.type]);
 
+  const normalizedItemPoster = useMemo(() => normalizePosterUrl(item.poster), [item.poster]);
+
   const [posterUri, setPosterUri] = useState<string | null>(() => {
-    const cached = globalPosterCache.get(titleKey);
+    const cached = normalizePosterUrl(globalPosterCache.get(titleKey));
     if (cached) return cached;
-    return item.poster || null;
+    return normalizedItemPoster;
   });
 
-  const fetchTmdbPoster = useCallback((isMountedRef: { current: boolean }) => {
+  const fetchTmdbPoster = useCallback(() => {
     if (!item.name) {
-      if (isMountedRef.current) setImgError(true);
+      if (mountedRef.current) setImgError(true);
       return;
     }
     posterQueue.enqueue(async () => {
-      if (!isMountedRef.current) return;
+      if (!mountedRef.current) return;
       try {
-        const poster = await tmdbService.getMoviePoster(
-          item.name,
-          item.year || undefined,
-          item.type
+        const poster = normalizePosterUrl(
+          await tmdbService.getMoviePoster(
+            item.name,
+            item.year || undefined,
+            item.type
+          )
         );
         if (poster) {
           globalPosterCache.set(titleKey, poster);
           schedulePersistGlobalPosterCache();
-          if (isMountedRef.current) {
+          if (mountedRef.current) {
             setImgError(false);
             setPosterUri(poster);
           }
-        } else if (isMountedRef.current) {
+        } else if (mountedRef.current) {
           setImgError(true);
         }
       } catch {
-        if (isMountedRef.current) setImgError(true);
+        if (mountedRef.current) setImgError(true);
       }
     });
   }, [item.name, item.year, item.type, titleKey]);
@@ -177,36 +199,29 @@ const PosterItem = React.memo(({
     setImgError(false);
     setTriedTmdbFallback(false);
 
-    const cached = globalPosterCache.get(titleKey);
+    const cached = normalizePosterUrl(globalPosterCache.get(titleKey));
     if (cached) {
       setPosterUri(cached);
       return;
     }
 
-    if (item.poster) {
-      setPosterUri(item.poster);
+    if (normalizedItemPoster) {
+      setPosterUri(normalizedItemPoster);
       return;
     }
 
     if (!item.name) return;
-    const isMountedRef = { current: true };
     setTriedTmdbFallback(true);
-    fetchTmdbPoster(isMountedRef);
-
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, [item.poster, item.name, item.year, item.type, titleKey, fetchTmdbPoster]);
+    fetchTmdbPoster();
+  }, [normalizedItemPoster, item.name, item.year, item.type, titleKey, fetchTmdbPoster]);
 
   const handleImageError = useCallback(() => {
     if (!triedTmdbFallback && item.name) {
       setTriedTmdbFallback(true);
-      // Clear broken cached URL if it came from item.poster
       if (globalPosterCache.get(titleKey) === posterUri) {
         globalPosterCache.delete(titleKey);
       }
-      const isMountedRef = { current: true };
-      fetchTmdbPoster(isMountedRef);
+      fetchTmdbPoster();
     } else {
       setImgError(true);
     }
@@ -233,7 +248,7 @@ const PosterItem = React.memo(({
     });
   };
 
-  const activePoster = posterUri || (!triedTmdbFallback ? item.poster : null);
+  const activePoster = posterUri || (!triedTmdbFallback ? normalizedItemPoster : null);
 
   return (
     <Pressable
@@ -437,9 +452,9 @@ const PosterList = ({
         keyExtractor={(item, index) => `${item.guid}-${index}`}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingRight: 4 }}
-        initialNumToRender={postersPerScreen}
-        maxToRenderPerBatch={postersPerScreen}
-        windowSize={3}
+        initialNumToRender={postersPerScreen + 2}
+        maxToRenderPerBatch={postersPerScreen + 2}
+        windowSize={5}
       />
     </RNView>
   );

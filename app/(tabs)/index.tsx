@@ -265,16 +265,30 @@ export default function HomeScreen() {
         });
       }
 
-      // Also load enabled Stremio addon catalogs (Cinemeta / configured MediaFusion / etc.)
+      // Also load enabled Stremio addon catalogs across all installed catalog addons
       const catalogs = addonService.getAvailableCatalogs();
       const langRegex = new RegExp(targetLang, 'i');
       const langMatches = catalogs.filter(
         (cat) => langRegex.test(cat.catalogName) || langRegex.test(cat.catalogId)
       );
       const topCatalogs = catalogs.filter(
-        (cat) => !langMatches.includes(cat) && (cat.catalogId === 'top' || /popular|trending/i.test(cat.catalogName))
+        (cat) => !langMatches.includes(cat) && (cat.catalogId === 'top' || /popular|trending|featured|latest/i.test(cat.catalogName))
       );
-      const chosen = [...langMatches, ...topCatalogs].slice(0, 2);
+      const otherCatalogs = catalogs.filter(
+        (cat) => !langMatches.includes(cat) && !topCatalogs.includes(cat)
+      );
+      const ordered = [...langMatches, ...topCatalogs, ...otherCatalogs];
+
+      // Pick up to 2 catalogs per distinct addon (so newly installed addons aren't hidden behind Cinemeta)
+      const perAddonCount = new Map<string, number>();
+      const chosen: typeof ordered = [];
+      for (const cat of ordered) {
+        if (chosen.length >= 8) break;
+        const count = perAddonCount.get(cat.transportUrl) || 0;
+        if (count >= 2) continue;
+        perAddonCount.set(cat.transportUrl, count + 1);
+        chosen.push(cat);
+      }
 
       const addonLoaded = await Promise.all(
         chosen.map(async (cat) => {

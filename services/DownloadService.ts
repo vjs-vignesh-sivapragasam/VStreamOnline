@@ -8,6 +8,7 @@ import {
   getActiveStreamingClient,
   resolveStreamingServerClient,
 } from '@/clients/stremio';
+import { ensureEmbeddedServerRunning } from '@/utils/StremioServerManager';
 
 // Helper to keep the device screen awake during active downloads so iOS does not suspend them
 let isKeepAwakeActive = false;
@@ -843,6 +844,7 @@ class DownloadManager {
     poster: string;
     fileName: string;
     streamUrl: string;
+    magnetUrl?: string;
     fileLength?: number;
   }): Promise<DownloadItem> {
     this.ensureLoaded();
@@ -892,6 +894,10 @@ class DownloadManager {
 
     this.stopTracking(id);
 
+    if (Platform.OS !== 'web') {
+      await ensureEmbeddedServerRunning().catch(() => false);
+    }
+
     const client = await resolveStreamingServerClient();
     let isOnline = await client.isServerOnline(2000);
 
@@ -921,7 +927,7 @@ class DownloadManager {
     // Update streamUrl with resolved active server
     const activeStreamUrl = (params.streamUrl && params.streamUrl.startsWith('http') && params.streamUrl.includes(params.infoHash))
       ? params.streamUrl
-      : await client.getStreamingURL(params.infoHash, params.fileIdx);
+      : await client.getStreamingURL(params.infoHash, params.fileIdx, params.magnetUrl);
     item.streamUrl = activeStreamUrl;
 
     // Check initial torrent stats
@@ -1039,7 +1045,7 @@ class DownloadManager {
           } else {
             item!.status = 'error';
             item!.statusDetail = lower.includes('connect') ? `Server unreachable (${client.getBaseURL()})` : msg;
-            item!.errorMessage = msg;
+            item!.errorMessage = `Internal download failed (${client.getBaseURL()}): ${msg}`;
           }
           this.notifyListeners();
           this.persistDownloadsImmediately();

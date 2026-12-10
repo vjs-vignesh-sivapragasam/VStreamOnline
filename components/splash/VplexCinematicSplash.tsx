@@ -292,37 +292,52 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
   const auraOpacity = useRef(new Animated.Value(0.4)).current;
   const flareOpacity = useRef(new Animated.Value(0)).current;
 
-  // 2. Letter 'V' (Netflix-style scale-down snap-in)
-  const vTranslateX = useRef(new Animated.Value(0)).current;
-  const vScale = useRef(new Animated.Value(2.4)).current;
+  // 2. Letter 'V' (Slide-in from left with subtle tilt & scale)
+  const vTranslateX = useRef(new Animated.Value(-48)).current;
+  const vScale = useRef(new Animated.Value(1.55)).current;
+  const vRotate = useRef(new Animated.Value(-8)).current;
   const vOpacity = useRef(new Animated.Value(0)).current;
 
-  // 3. Staggered 'P-L-E-X' letters (Netflix-style one-by-one pop & snap)
-  const pTranslateY = useRef(new Animated.Value(0)).current;
+  // 3. Staggered 'P-L-E-X' letters (each letter has its own distinct motion)
+  const pTranslateY = useRef(new Animated.Value(-44)).current;
   const pOpacity = useRef(new Animated.Value(0)).current;
-  const pScale = useRef(new Animated.Value(2.2)).current;
+  const pScale = useRef(new Animated.Value(0.72)).current;
 
-  const lTranslateY = useRef(new Animated.Value(0)).current;
+  const lTranslateY = useRef(new Animated.Value(44)).current;
   const lOpacity = useRef(new Animated.Value(0)).current;
-  const lScale = useRef(new Animated.Value(2.2)).current;
+  const lScale = useRef(new Animated.Value(0.72)).current;
 
-  const eTranslateY = useRef(new Animated.Value(0)).current;
+  const eTranslateY = useRef(new Animated.Value(-30)).current;
+  const eRotate = useRef(new Animated.Value(6)).current;
   const eOpacity = useRef(new Animated.Value(0)).current;
-  const eScale = useRef(new Animated.Value(2.2)).current;
+  const eScale = useRef(new Animated.Value(1.35)).current;
 
+  const xTranslateX = useRef(new Animated.Value(46)).current;
   const xTranslateY = useRef(new Animated.Value(0)).current;
   const xOpacity = useRef(new Animated.Value(0)).current;
-  const xScale = useRef(new Animated.Value(2.2)).current;
+  const xScale = useRef(new Animated.Value(1.4)).current;
 
   // 4. Signature Chevron Glow & Light Sweep
-  const chevronScale = useRef(new Animated.Value(1)).current;
+  const chevronScale = useRef(new Animated.Value(0.6)).current;
   const chevronGlowOpacity = useRef(new Animated.Value(0)).current;
-  const shimmerTranslateX = useRef(new Animated.Value(-50)).current;
+  const shimmerTranslateX = useRef(new Animated.Value(-160)).current;
   const shimmerOpacity = useRef(new Animated.Value(0)).current;
 
-  // 5. Final Logo Settle
+  // 5. Final Logo Settle & Bottom Branding
   const logoSettleScale = useRef(new Animated.Value(1.02)).current;
   const finalGlowOpacity = useRef(new Animated.Value(0)).current;
+  const byVikiOpacity = useRef(new Animated.Value(0)).current;
+  const byVikiTranslateY = useRef(new Animated.Value(18)).current;
+  const dividerScaleX = useRef(new Animated.Value(0)).current;
+
+  const vRotateDeg = vRotate.interpolate({
+    inputRange: [-10, 0],
+    outputRange: ['-10deg', '0deg'],
+  });
+  const eRotateDeg = eRotate.interpolate({
+    inputRange: [0, 8],
+    outputRange: ['0deg', '8deg'],
+  });
 
   // Musical Flow Vibration Trigger
   // Starts smoothly as the logo animates in, peaks at the signature chevron sweep,
@@ -471,16 +486,28 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       }),
     ]).start();
 
-    // 1. T = 400ms: 'V' Netflix-style zoom-snap reveal
+    // 1. T = 400ms: 'V' sweeps in from left with tilt-snap
     const timerV = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('start');
 
       Animated.parallel([
+        Animated.spring(vTranslateX, {
+          toValue: 0,
+          tension: 65,
+          friction: 9,
+          useNativeDriver: true,
+        }),
         Animated.timing(vScale, {
           toValue: 1.0,
-          duration: 380,
+          duration: 420,
           easing: Easing.bezier(0.16, 1, 0.3, 1),
+          useNativeDriver: true,
+        }),
+        Animated.timing(vRotate, {
+          toValue: 0,
+          duration: 420,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(vOpacity, {
@@ -491,15 +518,21 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       ]).start();
     }, 400);
 
-    // 2. T = 760ms -> 1780ms: One-by-one Netflix-style P -> L -> E -> X snap-in
+    // 2. T = 760ms -> 1780ms: Distinct per-letter choreography for P -> L -> E -> X
     const timerP = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('start');
       Animated.parallel([
-        Animated.timing(pScale, {
+        Animated.spring(pTranslateY, {
+          toValue: 0,
+          tension: 80,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        Animated.spring(pScale, {
           toValue: 1.0,
-          duration: 340,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 80,
+          friction: 8,
           useNativeDriver: true,
         }),
         Animated.timing(pOpacity, {
@@ -514,10 +547,16 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       if (!isMounted) return;
       triggerHaptic('start');
       Animated.parallel([
-        Animated.timing(lScale, {
+        Animated.spring(lTranslateY, {
+          toValue: 0,
+          tension: 80,
+          friction: 8,
+          useNativeDriver: true,
+        }),
+        Animated.spring(lScale, {
           toValue: 1.0,
-          duration: 340,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 80,
+          friction: 8,
           useNativeDriver: true,
         }),
         Animated.timing(lOpacity, {
@@ -536,6 +575,18 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
     const timerE = setTimeout(() => {
       if (!isMounted) return;
       Animated.parallel([
+        Animated.spring(eTranslateY, {
+          toValue: 0,
+          tension: 75,
+          friction: 9,
+          useNativeDriver: true,
+        }),
+        Animated.timing(eRotate, {
+          toValue: 0,
+          duration: 340,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
         Animated.timing(eScale, {
           toValue: 1.0,
           duration: 340,
@@ -554,6 +605,12 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       if (!isMounted) return;
       triggerHaptic('swell');
       Animated.parallel([
+        Animated.spring(xTranslateX, {
+          toValue: 0,
+          tension: 70,
+          friction: 9,
+          useNativeDriver: true,
+        }),
         Animated.timing(xScale, {
           toValue: 1.0,
           duration: 360,
@@ -563,6 +620,29 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
         Animated.timing(xOpacity, {
           toValue: 1.0,
           duration: 220,
+          useNativeDriver: true,
+        }),
+        Animated.timing(chevronScale, {
+          toValue: 1.0,
+          duration: 380,
+          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          useNativeDriver: true,
+        }),
+        Animated.timing(byVikiOpacity, {
+          toValue: 1.0,
+          duration: 480,
+          useNativeDriver: true,
+        }),
+        Animated.timing(byVikiTranslateY, {
+          toValue: 0,
+          duration: 480,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(dividerScaleX, {
+          toValue: 1.0,
+          duration: 520,
+          easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
       ]).start();
@@ -616,8 +696,8 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           }),
         ]),
         Animated.timing(shimmerTranslateX, {
-          toValue: 60,
-          duration: 700,
+          toValue: 160,
+          duration: 720,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -718,8 +798,32 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           </View>
         )}
 
-        {/* 1. Deep Cinematic Dark Backdrop */}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#08080a' }]} />
+        {/* 1. Deep Cinematic Gradient Backdrop */}
+        <LinearGradient
+          colors={['#040407', '#0D0B14', '#050508']}
+          start={{ x: 0.2, y: 0 }}
+          end={{ x: 0.8, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+
+        {/* 2. Ambient Golden-Amber Radial Aura */}
+        <Animated.View
+          style={[
+            styles.radialAuraWrap,
+            {
+              opacity: auraOpacity,
+              transform: [{ scale: auraScale }],
+            },
+          ]}
+          pointerEvents="none"
+        >
+          <LinearGradient
+            colors={['rgba(229, 168, 50, 0.22)', 'rgba(216, 155, 32, 0.06)', 'transparent']}
+            start={{ x: 0.5, y: 0.5 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.radialAura}
+          />
+        </Animated.View>
 
 
         {/* 3. Opening Golden-Amber Light Streak */}
@@ -792,6 +896,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                   opacity: vOpacity,
                   transform: [
                     { translateX: vTranslateX },
+                    { rotate: vRotateDeg },
                     { scale: vScale },
                   ],
                 },
@@ -840,6 +945,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                   opacity: eOpacity,
                   transform: [
                     { translateY: eTranslateY },
+                    { rotate: eRotateDeg },
                     { scale: eScale },
                   ],
                 },
@@ -855,6 +961,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                 {
                   opacity: xOpacity,
                   transform: [
+                    { translateX: xTranslateX },
                     { translateY: xTranslateY },
                     { scale: xScale },
                   ],
@@ -870,6 +977,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                 {
                   opacity: xOpacity,
                   transform: [
+                    { translateX: xTranslateX },
                     { translateY: xTranslateY },
                     { scale: xScale },
                   ],
@@ -924,15 +1032,28 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           </Animated.View>
         </View>
 
-        {/* Bottom "By VIKI" Branding */}
+        {/* Bottom "By VIKI" Cinematic Branding */}
         <Animated.View
           style={[
             styles.bottomBranding,
-            { opacity: xOpacity },
+            {
+              opacity: byVikiOpacity,
+              transform: [{ translateY: byVikiTranslateY }],
+            },
           ]}
           pointerEvents="none"
         >
-          <Text style={styles.byVikiText}>By VIKI</Text>
+          <Animated.View
+            style={[
+              styles.brandingDivider,
+              { transform: [{ scaleX: dividerScaleX }] },
+            ]}
+          />
+          <View style={styles.brandingPill}>
+            <View style={styles.brandingDot} />
+            <Text style={styles.byVikiText}>BY VIKI</Text>
+          </View>
+          <Text style={styles.skipHintText}>Tap anywhere to skip</Text>
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -1024,18 +1145,48 @@ const styles = StyleSheet.create({
   },
   bottomBranding: {
     position: 'absolute',
-    bottom: 50,
+    bottom: 44,
     left: 0,
     right: 0,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 10,
+  },
+  brandingDivider: {
+    width: 64,
+    height: 1.5,
+    borderRadius: 1,
+    backgroundColor: 'rgba(229, 168, 50, 0.55)',
+  },
+  brandingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(229, 168, 50, 0.25)',
+  },
+  brandingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#e5a832',
   },
   byVikiText: {
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 2.5,
-    color: '#8E8E93',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 4,
+    color: '#F3E3C2',
     textTransform: 'uppercase',
+  },
+  skipHintText: {
+    fontSize: 11,
+    fontWeight: '500',
+    letterSpacing: 1.2,
+    color: 'rgba(142, 142, 147, 0.65)',
   },
 
   hiddenSoundContainer: {
