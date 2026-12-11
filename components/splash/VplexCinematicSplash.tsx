@@ -285,49 +285,58 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
   // Animation values (all 100% native driver compatible)
   const masterFade = useRef(new Animated.Value(1)).current;
 
-  // 1. Opening Light Streak & Ambient Aura
-  const streakScaleX = useRef(new Animated.Value(0)).current;
-  const streakOpacity = useRef(new Animated.Value(0)).current;
-  const auraScale = useRef(new Animated.Value(0.4)).current;
-  const auraOpacity = useRef(new Animated.Value(0.4)).current;
-  const flareOpacity = useRef(new Animated.Value(0)).current;
+  // 1. Opening Spotlight Core, Orbital Rings & Ambient Embers
+  const coreScale = useRef(new Animated.Value(0.2)).current;
+  const coreOpacity = useRef(new Animated.Value(0)).current;
+  const ring1Scale = useRef(new Animated.Value(0.35)).current;
+  const ring1Opacity = useRef(new Animated.Value(0)).current;
+  const ring2Scale = useRef(new Animated.Value(0.35)).current;
+  const ring2Opacity = useRef(new Animated.Value(0)).current;
+  const auraScale = useRef(new Animated.Value(0.5)).current;
+  const auraOpacity = useRef(new Animated.Value(0)).current;
+  const ember1Y = useRef(new Animated.Value(30)).current;
+  const ember1Opacity = useRef(new Animated.Value(0)).current;
+  const ember2Y = useRef(new Animated.Value(40)).current;
+  const ember2Opacity = useRef(new Animated.Value(0)).current;
+  const ember3Y = useRef(new Animated.Value(25)).current;
+  const ember3Opacity = useRef(new Animated.Value(0)).current;
 
-  // 2. Letter 'V' (Slide-in from left with subtle tilt & scale)
-  const vTranslateX = useRef(new Animated.Value(-48)).current;
-  const vScale = useRef(new Animated.Value(1.55)).current;
-  const vRotate = useRef(new Animated.Value(-8)).current;
+  // 2. Letter 'V' (Center depth-punch emergence)
+  const vTranslateX = useRef(new Animated.Value(0)).current;
+  const vScale = useRef(new Animated.Value(0.35)).current;
+  const vRotate = useRef(new Animated.Value(-6)).current;
   const vOpacity = useRef(new Animated.Value(0)).current;
 
-  // 3. Staggered 'P-L-E-X' letters (each letter has its own distinct motion)
-  const pTranslateY = useRef(new Animated.Value(-44)).current;
+  // 3. Staggered 'P-L-E-X' letters (sleek horizontal glide + depth lock-in)
+  const pTranslateX = useRef(new Animated.Value(26)).current;
   const pOpacity = useRef(new Animated.Value(0)).current;
-  const pScale = useRef(new Animated.Value(0.72)).current;
+  const pScale = useRef(new Animated.Value(0.84)).current;
 
-  const lTranslateY = useRef(new Animated.Value(44)).current;
+  const lTranslateX = useRef(new Animated.Value(26)).current;
   const lOpacity = useRef(new Animated.Value(0)).current;
-  const lScale = useRef(new Animated.Value(0.72)).current;
+  const lScale = useRef(new Animated.Value(0.84)).current;
 
-  const eTranslateY = useRef(new Animated.Value(-30)).current;
-  const eRotate = useRef(new Animated.Value(6)).current;
+  const eTranslateX = useRef(new Animated.Value(26)).current;
+  const eRotate = useRef(new Animated.Value(4)).current;
   const eOpacity = useRef(new Animated.Value(0)).current;
-  const eScale = useRef(new Animated.Value(1.35)).current;
+  const eScale = useRef(new Animated.Value(0.84)).current;
 
-  const xTranslateX = useRef(new Animated.Value(46)).current;
+  const xTranslateX = useRef(new Animated.Value(32)).current;
   const xTranslateY = useRef(new Animated.Value(0)).current;
   const xOpacity = useRef(new Animated.Value(0)).current;
-  const xScale = useRef(new Animated.Value(1.4)).current;
+  const xScale = useRef(new Animated.Value(0.84)).current;
 
   // 4. Signature Chevron Glow & Light Sweep
-  const chevronScale = useRef(new Animated.Value(0.6)).current;
+  const chevronScale = useRef(new Animated.Value(0.5)).current;
   const chevronGlowOpacity = useRef(new Animated.Value(0)).current;
-  const shimmerTranslateX = useRef(new Animated.Value(-160)).current;
+  const shimmerTranslateX = useRef(new Animated.Value(-220)).current;
   const shimmerOpacity = useRef(new Animated.Value(0)).current;
 
   // 5. Final Logo Settle & Bottom Branding
-  const logoSettleScale = useRef(new Animated.Value(1.02)).current;
+  const logoSettleScale = useRef(new Animated.Value(0.96)).current;
   const finalGlowOpacity = useRef(new Animated.Value(0)).current;
   const byVikiOpacity = useRef(new Animated.Value(0)).current;
-  const byVikiTranslateY = useRef(new Animated.Value(18)).current;
+  const byVikiTranslateY = useRef(new Animated.Value(16)).current;
   const dividerScaleX = useRef(new Animated.Value(0)).current;
 
   const vRotateDeg = vRotate.interpolate({
@@ -411,9 +420,9 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
 
     Animated.parallel([
       Animated.timing(logoSettleScale, {
-        toValue: 1.32,
+        toValue: 1.08,
         duration: 460,
-        easing: Easing.in(Easing.cubic),
+        easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
       Animated.timing(masterFade, {
@@ -448,60 +457,98 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
     // TIMELINE: 4.6s Cinematic Splash Sequence (Dark Canvas + Music Flow)
     // ------------------------------------------------------------------
 
-    // T = 0.0s - 1.0s: Opening golden light streak & ambient glow
+    // T = 0.0s - 1.2s: Pitch-black spotlight ignition, orbital rings & drifting embers
     Animated.parallel([
-      Animated.timing(streakScaleX, {
-        toValue: 1,
-        duration: 900,
-        easing: Easing.bezier(0.16, 1, 0.3, 1),
-        useNativeDriver: true,
-      }),
       Animated.sequence([
-        Animated.timing(streakOpacity, {
-          toValue: 0.95,
-          duration: 400,
+        Animated.timing(coreOpacity, {
+          toValue: 0.9,
+          duration: 380,
           useNativeDriver: true,
         }),
-        Animated.timing(streakOpacity, {
-          toValue: 0.35,
-          duration: 500,
+        Animated.timing(coreOpacity, {
+          toValue: 0.2,
+          duration: 700,
           useNativeDriver: true,
         }),
       ]),
-      Animated.timing(auraScale, {
-        toValue: 1.25,
+      Animated.timing(coreScale, {
+        toValue: 1.4,
+        duration: 1000,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(ring1Scale, {
+        toValue: 1.55,
         duration: 1200,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
       }),
+      Animated.sequence([
+        Animated.timing(ring1Opacity, {
+          toValue: 0.45,
+          duration: 300,
+          useNativeDriver: true,
+        }),
+        Animated.timing(ring1Opacity, {
+          toValue: 0,
+          duration: 900,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.timing(auraScale, {
+        toValue: 1.2,
+        duration: 1300,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
       Animated.timing(auraOpacity, {
-        toValue: 0.5,
-        duration: 800,
+        toValue: 0.42,
+        duration: 900,
         useNativeDriver: true,
       }),
-      Animated.timing(flareOpacity, {
-        toValue: 0.6,
-        duration: 700,
+      // Floating ambient embers
+      Animated.timing(ember1Y, {
+        toValue: -60,
+        duration: 3600,
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }),
+      Animated.sequence([
+        Animated.timing(ember1Opacity, { toValue: 0.65, duration: 800, useNativeDriver: true }),
+        Animated.timing(ember1Opacity, { toValue: 0, duration: 2400, useNativeDriver: true }),
+      ]),
+      Animated.timing(ember2Y, {
+        toValue: -75,
+        duration: 3800,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(ember2Opacity, { toValue: 0.5, duration: 1000, useNativeDriver: true }),
+        Animated.timing(ember2Opacity, { toValue: 0, duration: 2400, useNativeDriver: true }),
+      ]),
+      Animated.timing(ember3Y, {
+        toValue: -55,
+        duration: 3400,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.timing(ember3Opacity, { toValue: 0.55, duration: 900, useNativeDriver: true }),
+        Animated.timing(ember3Opacity, { toValue: 0, duration: 2200, useNativeDriver: true }),
+      ]),
     ]).start();
 
-    // 1. T = 400ms: 'V' sweeps in from left with tilt-snap
+    // 1. T = 400ms: 'V' punches forward from center depth with elastic settle
     const timerV = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('start');
 
       Animated.parallel([
-        Animated.spring(vTranslateX, {
-          toValue: 0,
-          tension: 65,
-          friction: 9,
-          useNativeDriver: true,
-        }),
-        Animated.timing(vScale, {
+        Animated.spring(vScale, {
           toValue: 1.0,
-          duration: 420,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 75,
+          friction: 8,
           useNativeDriver: true,
         }),
         Animated.timing(vRotate, {
@@ -518,21 +565,21 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       ]).start();
     }, 400);
 
-    // 2. T = 760ms -> 1780ms: Distinct per-letter choreography for P -> L -> E -> X
+    // 2. T = 760ms -> 1780ms: Sleek horizontal cascade lock-in for P -> L -> E -> X
     const timerP = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('start');
       Animated.parallel([
-        Animated.spring(pTranslateY, {
+        Animated.spring(pTranslateX, {
           toValue: 0,
-          tension: 80,
-          friction: 8,
+          tension: 85,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.spring(pScale, {
           toValue: 1.0,
-          tension: 80,
-          friction: 8,
+          tension: 85,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(pOpacity, {
@@ -547,16 +594,16 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       if (!isMounted) return;
       triggerHaptic('start');
       Animated.parallel([
-        Animated.spring(lTranslateY, {
+        Animated.spring(lTranslateX, {
           toValue: 0,
-          tension: 80,
-          friction: 8,
+          tension: 85,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.spring(lScale, {
           toValue: 1.0,
-          tension: 80,
-          friction: 8,
+          tension: 85,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(lOpacity, {
@@ -575,22 +622,22 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
     const timerE = setTimeout(() => {
       if (!isMounted) return;
       Animated.parallel([
-        Animated.spring(eTranslateY, {
+        Animated.spring(eTranslateX, {
           toValue: 0,
-          tension: 75,
+          tension: 85,
           friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(eRotate, {
           toValue: 0,
-          duration: 340,
+          duration: 320,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
-        Animated.timing(eScale, {
+        Animated.spring(eScale, {
           toValue: 1.0,
-          duration: 340,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 85,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(eOpacity, {
@@ -607,14 +654,14 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       Animated.parallel([
         Animated.spring(xTranslateX, {
           toValue: 0,
-          tension: 70,
+          tension: 80,
           friction: 9,
           useNativeDriver: true,
         }),
-        Animated.timing(xScale, {
+        Animated.spring(xScale, {
           toValue: 1.0,
-          duration: 360,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 80,
+          friction: 9,
           useNativeDriver: true,
         }),
         Animated.timing(xOpacity, {
@@ -622,49 +669,68 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           duration: 220,
           useNativeDriver: true,
         }),
-        Animated.timing(chevronScale, {
+        Animated.spring(chevronScale, {
           toValue: 1.0,
-          duration: 380,
-          easing: Easing.bezier(0.16, 1, 0.3, 1),
+          tension: 90,
+          friction: 8,
           useNativeDriver: true,
         }),
         Animated.timing(byVikiOpacity, {
           toValue: 1.0,
-          duration: 480,
+          duration: 500,
           useNativeDriver: true,
         }),
         Animated.timing(byVikiTranslateY, {
           toValue: 0,
-          duration: 480,
+          duration: 500,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(dividerScaleX, {
           toValue: 1.0,
-          duration: 520,
+          duration: 540,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
       ]).start();
     }, 1780);
 
-    // 3. T = 2.4s: Signature Chevron Light Sweep Effect + Vibration Climax Peak
+    // 3. T = 2.4s: Signature Chevron Ripple + Full-Logo Shimmer Sweep + Vibration Climax
     const timerSignature = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('peak');
 
       Animated.parallel([
+        // Secondary orbital ripple ring
+        Animated.timing(ring2Scale, {
+          toValue: 1.75,
+          duration: 950,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.sequence([
+          Animated.timing(ring2Opacity, {
+            toValue: 0.5,
+            duration: 200,
+            useNativeDriver: true,
+          }),
+          Animated.timing(ring2Opacity, {
+            toValue: 0,
+            duration: 750,
+            useNativeDriver: true,
+          }),
+        ]),
         // Chevron gentle pulse
         Animated.sequence([
           Animated.timing(chevronScale, {
-            toValue: 1.12,
-            duration: 350,
+            toValue: 1.14,
+            duration: 320,
             easing: Easing.bezier(0.16, 1, 0.3, 1),
             useNativeDriver: true,
           }),
           Animated.timing(chevronScale, {
             toValue: 1.0,
-            duration: 400,
+            duration: 380,
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
           }),
@@ -673,7 +739,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
         Animated.sequence([
           Animated.timing(chevronGlowOpacity, {
             toValue: 1.0,
-            duration: 300,
+            duration: 280,
             useNativeDriver: true,
           }),
           Animated.timing(chevronGlowOpacity, {
@@ -682,22 +748,22 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
             useNativeDriver: true,
           }),
         ]),
-        // Shimmer light beam sweep
+        // Full-logo diagonal shimmer light beam sweep
         Animated.sequence([
           Animated.timing(shimmerOpacity, {
-            toValue: 1.0,
-            duration: 200,
+            toValue: 0.9,
+            duration: 180,
             useNativeDriver: true,
           }),
           Animated.timing(shimmerOpacity, {
             toValue: 0,
-            duration: 500,
+            duration: 520,
             useNativeDriver: true,
           }),
         ]),
         Animated.timing(shimmerTranslateX, {
-          toValue: 160,
-          duration: 720,
+          toValue: 220,
+          duration: 740,
           easing: Easing.inOut(Easing.cubic),
           useNativeDriver: true,
         }),
@@ -710,26 +776,26 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
       triggerHaptic('decay_1');
     }, 2800);
 
-    // 5. T = 3.2s: Final Reveal Settle + Musical Decay Step 2 (Softer pulse as logo settles)
+    // 5. T = 3.2s: Final Reveal Push-in Settle + Musical Decay Step 2
     const timerFinal = setTimeout(() => {
       if (!isMounted) return;
       triggerHaptic('decay_2');
 
       Animated.parallel([
         Animated.timing(logoSettleScale, {
-          toValue: 1.0,
-          duration: 500,
+          toValue: 1.02,
+          duration: 600,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: true,
         }),
         Animated.timing(finalGlowOpacity, {
-          toValue: 0.65,
-          duration: 400,
+          toValue: 0.7,
+          duration: 450,
           useNativeDriver: true,
         }),
         Animated.timing(auraScale, {
-          toValue: 1.45,
-          duration: 800,
+          toValue: 1.4,
+          duration: 850,
           useNativeDriver: true,
         }),
       ]).start();
@@ -798,11 +864,11 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           </View>
         )}
 
-        {/* 1. Deep Cinematic Gradient Backdrop */}
+        {/* 1. Deep Obsidian Pitch-Dark Gradient Backdrop */}
         <LinearGradient
-          colors={['#040407', '#0D0B14', '#050508']}
-          start={{ x: 0.2, y: 0 }}
-          end={{ x: 0.8, y: 1 }}
+          colors={['#000000', '#050507', '#000000']}
+          start={{ x: 0.5, y: 0 }}
+          end={{ x: 0.5, y: 1 }}
           style={StyleSheet.absoluteFill}
         />
 
@@ -818,62 +884,69 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
           pointerEvents="none"
         >
           <LinearGradient
-            colors={['rgba(229, 168, 50, 0.22)', 'rgba(216, 155, 32, 0.06)', 'transparent']}
+            colors={['rgba(229, 168, 50, 0.16)', 'rgba(216, 155, 32, 0.04)', 'transparent']}
             start={{ x: 0.5, y: 0.5 }}
             end={{ x: 1, y: 1 }}
             style={styles.radialAura}
           />
         </Animated.View>
 
-
-        {/* 3. Opening Golden-Amber Light Streak */}
+        {/* 3. Expanding Cinema Orbital Rings */}
         <Animated.View
           style={[
-            styles.centerStreakWrap,
+            styles.orbitalRing,
             {
-              opacity: streakOpacity,
-              transform: [{ scaleX: streakScaleX }],
+              opacity: ring1Opacity,
+              transform: [{ scale: ring1Scale }],
             },
           ]}
           pointerEvents="none"
-        >
-          <View style={styles.streakLine}>
-            <LinearGradient
-              colors={[
-                'transparent',
-                'rgba(229, 168, 50, 0.4)',
-                '#e5a832',
-                'rgba(229, 168, 50, 0.7)',
-                'transparent',
-              ]}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={StyleSheet.absoluteFill}
-            />
-          </View>
-        </Animated.View>
-
-        {/* 4. Horizontal Anamorphic Golden Flare Line */}
+        />
         <Animated.View
           style={[
-            styles.anamorphicFlare,
-            { opacity: flareOpacity },
+            styles.orbitalRing,
+            {
+              opacity: ring2Opacity,
+              transform: [{ scale: ring2Scale }],
+            },
           ]}
           pointerEvents="none"
-        >
-          <LinearGradient
-            colors={[
-              'transparent',
-              'rgba(229, 168, 50, 0.25)',
-              'rgba(216, 155, 32, 0.6)',
-              'rgba(229, 168, 50, 0.25)',
-              'transparent',
-            ]}
-            start={{ x: 0, y: 0.5 }}
-            end={{ x: 1, y: 0.5 }}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
+        />
+
+        {/* 4. Central Spotlight Core Ignition */}
+        <Animated.View
+          style={[
+            styles.spotlightCore,
+            {
+              opacity: coreOpacity,
+              transform: [{ scale: coreScale }],
+            },
+          ]}
+          pointerEvents="none"
+        />
+
+        {/* 5. Drifting Golden Ambient Embers */}
+        <Animated.View
+          style={[
+            styles.emberDot,
+            { left: '24%', top: '56%', opacity: ember1Opacity, transform: [{ translateY: ember1Y }] },
+          ]}
+          pointerEvents="none"
+        />
+        <Animated.View
+          style={[
+            styles.emberDot,
+            { right: '22%', top: '52%', width: 4, height: 4, opacity: ember2Opacity, transform: [{ translateY: ember2Y }] },
+          ]}
+          pointerEvents="none"
+        />
+        <Animated.View
+          style={[
+            styles.emberDot,
+            { left: '54%', top: '60%', width: 2.5, height: 2.5, opacity: ember3Opacity, transform: [{ translateY: ember3Y }] },
+          ]}
+          pointerEvents="none"
+        />
 
         {/* 5. Central Logo Stage */}
         <View style={styles.stage} pointerEvents="none">
@@ -904,7 +977,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
               resizeMode="contain"
             />
 
-            {/* Layer 2: Solid Black P */}
+            {/* Layer 2: Solid P */}
             <Animated.Image
               source={require('@/assets/images/vplex_layer_p_white.png')}
               style={[
@@ -912,7 +985,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                 {
                   opacity: pOpacity,
                   transform: [
-                    { translateY: pTranslateY },
+                    { translateX: pTranslateX },
                     { scale: pScale },
                   ],
                 },
@@ -920,7 +993,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
               resizeMode="contain"
             />
 
-            {/* Layer 3: Solid Black L */}
+            {/* Layer 3: Solid L */}
             <Animated.Image
               source={require('@/assets/images/vplex_layer_l_white.png')}
               style={[
@@ -928,7 +1001,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                 {
                   opacity: lOpacity,
                   transform: [
-                    { translateY: lTranslateY },
+                    { translateX: lTranslateX },
                     { scale: lScale },
                   ],
                 },
@@ -936,7 +1009,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
               resizeMode="contain"
             />
 
-            {/* Layer 4: Solid Black E */}
+            {/* Layer 4: Solid E */}
             <Animated.Image
               source={require('@/assets/images/vplex_layer_e_white.png')}
               style={[
@@ -944,7 +1017,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
                 {
                   opacity: eOpacity,
                   transform: [
-                    { translateY: eTranslateY },
+                    { translateX: eTranslateX },
                     { rotate: eRotateDeg },
                     { scale: eScale },
                   ],
@@ -1063,7 +1136,7 @@ export const VplexCinematicSplash: React.FC<VplexCinematicSplashProps> = ({
 const styles = StyleSheet.create({
   container: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#08080a',
+    backgroundColor: '#000000',
     zIndex: 999999,
     elevation: 999999,
     justifyContent: 'center',
@@ -1104,30 +1177,34 @@ const styles = StyleSheet.create({
     height: '100%',
     borderRadius: 190,
   },
-  centerStreakWrap: {
+  orbitalRing: {
     position: 'absolute',
-    width: STREAK_WIDTH,
-    height: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 220,
+    height: 220,
+    borderRadius: 110,
+    borderWidth: 1,
+    borderColor: 'rgba(229, 168, 50, 0.35)',
   },
-  streakLine: {
-    width: '100%',
+  spotlightCore: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(229, 168, 50, 0.14)',
+  },
+  emberDot: {
+    position: 'absolute',
+    width: 3,
     height: 3,
-    borderRadius: 1.5,
-    overflow: 'hidden',
-  },
-  anamorphicFlare: {
-    position: 'absolute',
-    width: '100%',
-    height: 1.5,
+    borderRadius: 2,
+    backgroundColor: '#e5a832',
   },
   shimmerWrap: {
     position: 'absolute',
     top: 0,
     bottom: 0,
-    right: '12%',
-    width: 45,
+    left: '40%',
+    width: 56,
     overflow: 'hidden',
   },
   shimmerBeam: {

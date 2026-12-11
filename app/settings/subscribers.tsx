@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -7,416 +7,34 @@ import {
   ActivityIndicator,
   RefreshControl,
   Pressable,
-  Modal,
-  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, {
-  FadeIn,
   FadeInDown,
-  FadeInRight,
   Layout,
   useSharedValue,
   useAnimatedStyle,
   withSpring,
-  withRepeat,
-  withSequence,
-  withTiming,
 } from 'react-native-reanimated';
 import { Text, View, StatusBar } from '@/components/Themed';
 import BlurGradientBackground from '@/components/BlurGradientBackground';
 import BottomSpacing from '@/components/BottomSpacing';
 import { useTheme } from '@/contexts/ThemeContext';
 import { isHapticsSupported } from '@/utils/platform';
-import { PromoCodeRow, formatPromoBenefit, getSupabaseConfig } from '@/components/settings/PromoCodeManager';
-
-interface DeviceRow {
-  device_id: string;
-  platform: string;
-  os_version?: string | null;
-  device_model?: string | null;
-  app_version?: string | null;
-  trial_started_at?: string | null;
-  trial_ends_at?: string | null;
-  first_opened_at?: string | null;
-  last_opened_at?: string | null;
-  open_count?: number;
-  username?: string | null;
-  email?: string | null;
-  is_subscribed?: boolean;
-  is_blocked?: boolean;
-}
-
-interface SubscriberRow {
-  id: string;
-  username: string;
-  email: string;
-  device_id?: string | null;
-  plan_name: string;
-  base_amount_inr: number;
-  discount_amount_inr: number;
-  final_amount_inr: number;
-  promo_code?: string | null;
-  payment_method: string;
-  transaction_ref?: string | null;
-  status: 'pending' | 'active' | 'expired' | 'failed';
-  subscribed_at?: string | null;
-  expires_at?: string | null;
-  created_at: string;
-}
-
-
-
-function calculateRemainingDays(expiresAt?: string | null): {
-  days: number | null;
-  label: string;
-  color: string;
-} {
-  if (!expiresAt) {
-    return { days: null, label: 'No expiry set', color: '#8E8E93' };
-  }
-  const diffMs = new Date(expiresAt).getTime() - Date.now();
-  if (isNaN(diffMs)) {
-    return { days: null, label: 'Invalid date', color: '#8E8E93' };
-  }
-  if (diffMs <= 0) {
-    return { days: 0, label: 'Expired', color: '#FF453A' };
-  }
-  const days = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-  if (days <= 5) {
-    return { days, label: `${days} day${days === 1 ? '' : 's'} left`, color: '#FF9F0A' };
-  }
-  return { days, label: `${days} days left`, color: '#30D158' };
-}
-
-function findDeviceSubscription(dev: DeviceRow, subscribers: SubscriberRow[]): SubscriberRow | undefined {
-  const byDevice = subscribers.filter((s) => s.device_id && s.device_id === dev.device_id);
-  if (byDevice.length > 0) {
-    return byDevice.find((s) => s.status === 'active') || byDevice[0];
-  }
-  const email = (dev.email || '').trim().toLowerCase();
-  if (email) {
-    const byEmail = subscribers.filter((s) => (s.email || '').trim().toLowerCase() === email);
-    if (byEmail.length > 0) {
-      return byEmail.find((s) => s.status === 'active') || byEmail[0];
-    }
-  }
-  return undefined;
-}
-
-function getDeviceModeInfo(dev: DeviceRow, subscription?: SubscriberRow): {
-  label: string;
-  color: string;
-  subLabel: string;
-  icon: keyof typeof Ionicons.glyphMap;
-} {
-  if (dev.is_blocked) {
-    return {
-      label: 'BLOCKED',
-      color: '#FF453A',
-      subLabel: 'Access Blocked',
-      icon: 'ban-outline',
-    };
-  }
-  const hasActiveSubRecord =
-    subscription?.status === 'active' &&
-    (!subscription.expires_at || new Date(subscription.expires_at).getTime() > Date.now());
-  if (dev.is_subscribed || hasActiveSubRecord) {
-    if (subscription?.expires_at) {
-      const rem = calculateRemainingDays(subscription.expires_at);
-      if (rem.days === 0) {
-        return {
-          label: 'EXPIRED',
-          color: '#FF453A',
-          subLabel: `Ended ${formatDate(subscription.expires_at)}`,
-          icon: 'time-outline',
-        };
-      }
-      const planLabel = subscription.plan_name || 'Monthly Pass';
-      return {
-        label: 'PAID',
-        color: '#30D158',
-        subLabel: `${planLabel} • Ends ${formatDate(subscription.expires_at)} (${rem.label})`,
-        icon: 'card',
-      };
-    }
-    return {
-      label: 'PAID',
-      color: '#30D158',
-      subLabel: 'Monthly Pass • Enabled',
-      icon: 'card',
-    };
-  }
-  if (dev.trial_ends_at) {
-    const diffMs = new Date(dev.trial_ends_at).getTime() - Date.now();
-    if (!isNaN(diffMs) && diffMs > 0) {
-      const totalMins = Math.ceil(diffMs / 60000);
-      const days = Math.floor(totalMins / (60 * 24));
-      const hrs = Math.floor((totalMins % (60 * 24)) / 60);
-      const mins = totalMins % 60;
-      const rem = days > 0 ? `${days}d ${hrs}h left` : hrs > 0 ? `${hrs}h ${mins}m left` : `${mins}m left`;
-      return {
-        label: 'FREE TRIAL',
-        color: '#FF9F0A',
-        subLabel: rem,
-        icon: 'hourglass-outline',
-      };
-    }
-    return {
-      label: 'EXPIRED',
-      color: '#FF453A',
-      subLabel: 'Trial Ended',
-      icon: 'time-outline',
-    };
-  }
-  return {
-    label: 'FREE TRIAL',
-    color: '#FF9F0A',
-    subLabel: 'Active',
-    icon: 'hourglass-outline',
-  };
-}
-
-function formatDate(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-function formatDateTime(iso?: string | null): string {
-  if (!iso) return '—';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '—';
-  return d.toLocaleString('en-IN', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-function formatRelativeTime(iso?: string | null): string {
-  if (!iso) return '—';
-  const ms = new Date(iso).getTime();
-  if (isNaN(ms)) return '—';
-  const diffSec = Math.max(1, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return `${Math.floor(diffSec / 86400)}d ago`;
-}
-
-interface TimelineStep {
-  key: string;
-  title: string;
-  timestamp: string;
-  subtitle?: string;
-  badge?: string;
-  color: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  isActive?: boolean;
-  isMuted?: boolean;
-}
-
-const PulsingTimelineNode: React.FC<{ color: string; isActive?: boolean; icon: keyof typeof Ionicons.glyphMap }> = ({
-  color,
-  isActive,
-  icon,
-}) => {
-  const pulse = useSharedValue(1);
-  const pulseOpacity = useSharedValue(0.55);
-
-  useEffect(() => {
-    if (!isActive) return;
-    pulse.value = withRepeat(
-      withSequence(
-        withTiming(1.55, { duration: 1100 }),
-        withTiming(1, { duration: 1100 })
-      ),
-      -1,
-      false
-    );
-    pulseOpacity.value = withRepeat(
-      withSequence(
-        withTiming(0, { duration: 1100 }),
-        withTiming(0.55, { duration: 1100 })
-      ),
-      -1,
-      false
-    );
-  }, [isActive, pulse, pulseOpacity]);
-
-  const haloStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
-    opacity: pulseOpacity.value,
-  }));
-
-  return (
-    <View style={styles.timelineNodeWrap}>
-      {isActive && (
-        <Animated.View
-          style={[
-            styles.timelineNodeHalo,
-            { backgroundColor: color },
-            haloStyle,
-          ]}
-        />
-      )}
-      <View
-        style={[
-          styles.timelineNodeCore,
-          {
-            backgroundColor: `${color}22`,
-            borderColor: color,
-          },
-        ]}
-      >
-        <Ionicons name={icon} size={13} color={color} />
-      </View>
-    </View>
-  );
-};
-
-const DeviceJourneyTimeline: React.FC<{
-  dev: DeviceRow;
-  subscription?: SubscriberRow;
-  redeemedPromo?: PromoCodeRow;
-}> = ({ dev, subscription, redeemedPromo }) => {
-  const trialEnded = Boolean(
-    dev.trial_ends_at && !isNaN(new Date(dev.trial_ends_at).getTime()) && new Date(dev.trial_ends_at).getTime() <= Date.now()
-  );
-  const promoCode = redeemedPromo?.code || subscription?.promo_code || null;
-  const promoAppliedAt = redeemedPromo?.redeemed_at || (subscription?.promo_code ? subscription.subscribed_at : null);
-  const subRem = calculateRemainingDays(subscription?.expires_at);
-
-  const steps: TimelineStep[] = [
-    {
-      key: 'started',
-      title: 'Device Started',
-      timestamp: formatDateTime(dev.first_opened_at || dev.trial_started_at),
-      subtitle: dev.trial_started_at && dev.first_opened_at && dev.trial_started_at !== dev.first_opened_at
-        ? `Trial began ${formatDateTime(dev.trial_started_at)}`
-        : 'Registered & free trial activated',
-      badge: 'Start',
-      color: '#30D158',
-      icon: 'rocket-outline',
-    },
-    {
-      key: 'trial_end',
-      title: trialEnded ? 'Trial Ended' : 'Trial Ends',
-      timestamp: formatDateTime(dev.trial_ends_at),
-      subtitle: trialEnded ? 'Free trial window completed' : 'Free trial currently active',
-      badge: trialEnded ? 'Ended' : 'Active',
-      color: trialEnded ? '#FF453A' : '#FF9F0A',
-      icon: 'hourglass-outline',
-      isActive: !trialEnded && !dev.is_subscribed,
-    },
-    {
-      key: 'promo',
-      title: 'Promo Applied',
-      timestamp: promoAppliedAt ? formatDateTime(promoAppliedAt) : 'Not applied',
-      subtitle: promoCode
-        ? `Code ${promoCode}${redeemedPromo ? ` • ${formatPromoBenefit(redeemedPromo).detail}` : ''}`
-        : 'No promo code redeemed on this device',
-      badge: promoCode || undefined,
-      color: promoCode ? '#BF5AF2' : '#6E6E73',
-      icon: 'pricetag-outline',
-      isMuted: !promoCode,
-      isActive: Boolean(promoCode && !subscription?.expires_at),
-    },
-  ];
-
-  if (dev.is_subscribed || subscription) {
-    steps.push({
-      key: 'package_end',
-      title: subRem.days === 0 ? 'Monthly Pass Ended' : 'Monthly Pass Ends',
-      timestamp: subscription?.expires_at ? formatDateTime(subscription.expires_at) : 'No expiry set',
-      subtitle: `${subscription?.plan_name || 'Monthly Plan'}${subscription?.expires_at ? ` • ${subRem.label}` : ''}`,
-      badge: subRem.days === 0 ? 'Ended' : 'Enabled',
-      color: subRem.days === 0 ? '#FF453A' : '#0A84FF',
-      icon: 'card-outline',
-      isActive: subRem.days !== 0,
-    });
-  }
-
-  steps.push({
-    key: 'last_active',
-    title: 'Last Active',
-    timestamp: formatDateTime(dev.last_opened_at),
-    subtitle: `${formatRelativeTime(dev.last_opened_at)} • ${dev.open_count ?? 1} total opens`,
-    color: '#64D2FF',
-    icon: 'pulse-outline',
-  });
-
-  return (
-    <View style={styles.profileSectionCard}>
-      <View style={styles.profileSectionHeader}>
-        <Ionicons name="git-commit-outline" size={14} color="#A855F7" />
-        <Text style={styles.profileSectionTitle}>DEVICE JOURNEY TIMELINE</Text>
-      </View>
-
-      <View style={styles.timelineList}>
-        {steps.map((step, idx) => {
-          const isLast = idx === steps.length - 1;
-          const nextColor = !isLast ? steps[idx + 1].color : step.color;
-          return (
-            <Animated.View
-              key={step.key}
-              entering={FadeInRight.delay(idx * 85).springify().damping(15)}
-              style={[styles.timelineRow, step.isMuted && { opacity: 0.65 }]}
-            >
-              <View style={styles.timelineRailCol}>
-                <PulsingTimelineNode color={step.color} isActive={step.isActive} icon={step.icon} />
-                {!isLast && (
-                  <LinearGradient
-                    colors={[`${step.color}99`, `${nextColor}55`]}
-                    start={{ x: 0.5, y: 0 }}
-                    end={{ x: 0.5, y: 1 }}
-                    style={styles.timelineConnector}
-                  />
-                )}
-              </View>
-
-              <View style={[styles.timelineCard, isLast && { marginBottom: 0 }]}>
-                <View style={styles.timelineCardTop}>
-                  <Text style={styles.timelineTitle}>{step.title}</Text>
-                  {step.badge ? (
-                    <View
-                      style={[
-                        styles.timelineBadge,
-                        { backgroundColor: `${step.color}20`, borderColor: `${step.color}55` },
-                      ]}
-                    >
-                      <Text style={[styles.timelineBadgeText, { color: step.color }]}>
-                        {step.badge}
-                      </Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={[styles.timelineTimestamp, { color: step.isMuted ? '#8E8E93' : '#FFFFFF' }]}>
-                  {step.timestamp}
-                </Text>
-                {step.subtitle ? (
-                  <Text style={styles.timelineSubtitle}>{step.subtitle}</Text>
-                ) : null}
-              </View>
-            </Animated.View>
-          );
-        })}
-      </View>
-    </View>
-  );
-};
+import { PromoCodeRow, getSupabaseConfig } from '@/components/settings/PromoCodeManager';
+import {
+  DeviceRow,
+  SubscriberRow,
+  calculateRemainingDays,
+  findDeviceSubscription,
+  getDeviceModeInfo,
+  formatDate,
+  formatRelativeTime,
+} from '@/components/settings/SubscriberTimeline';
 
 const DeviceListCard = React.memo(({
   dev,
@@ -449,7 +67,7 @@ const DeviceListCard = React.memo(({
       style={pressStyle}
     >
       <Pressable
-        style={styles.wizardDeviceCard}
+        style={[styles.deviceCard, { borderColor: `${mode.color}30` }]}
         onPressIn={() => {
           scale.value = withSpring(0.975, { damping: 16, stiffness: 300 });
         }}
@@ -458,54 +76,63 @@ const DeviceListCard = React.memo(({
         }}
         onPress={() => onSelect(dev)}
       >
-        <View
-          style={[
-            styles.wizardIconWrap,
-            { backgroundColor: `${mode.color}1C`, borderColor: `${mode.color}48` },
-          ]}
-        >
-          <Ionicons
-            name={dev.is_blocked ? 'ban' : 'phone-portrait-outline'}
-            size={20}
-            color={mode.color}
-          />
-        </View>
+        {/* Left Accent Bar */}
+        <View style={[styles.deviceCardAccent, { backgroundColor: mode.color }]} />
 
-        <View style={styles.wizardTextWrap}>
-          <View style={styles.wizardTitleRow}>
-            <Text style={styles.wizardTitle} numberOfLines={1}>
-              {dev.device_model || 'Android Device'}
-            </Text>
-            <Text style={[styles.wizardIndexText, { color: primaryColor }]}>#{index + 1}</Text>
+        <View style={styles.deviceCardBody}>
+          {/* Top Row: Icon + Device Name + Status Pill */}
+          <View style={styles.deviceCardTopRow}>
+            <View
+              style={[
+                styles.deviceCardIconWrap,
+                { backgroundColor: `${mode.color}1C`, borderColor: `${mode.color}48` },
+              ]}
+            >
+              <Ionicons
+                name={dev.is_blocked ? 'ban' : 'phone-portrait-outline'}
+                size={19}
+                color={mode.color}
+              />
+            </View>
+
+            <View style={styles.deviceCardTitleCol}>
+              <View style={styles.wizardTitleRow}>
+                <Text style={styles.wizardTitle} numberOfLines={1}>
+                  {dev.device_model || 'Android Device'}
+                </Text>
+                <Text style={[styles.wizardIndexText, { color: primaryColor }]}>#{index + 1}</Text>
+              </View>
+              <Text style={styles.wizardSubtitle} numberOfLines={1}>
+                {subtitleText}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.wizardPillBadge,
+                { backgroundColor: `${mode.color}1A`, borderColor: `${mode.color}55` },
+              ]}
+            >
+              <Text style={[styles.wizardPillBadgeText, { color: mode.color }]}>{mode.label}</Text>
+            </View>
           </View>
 
-          <Text style={styles.wizardSubtitle} numberOfLines={1}>
-            {subtitleText}
-          </Text>
-
-          <View style={styles.wizardMetaRow}>
-            <View style={styles.wizardMetaChip}>
-              <Ionicons name="time-outline" size={11} color="#9CA3AF" />
-              <Text style={styles.wizardMetaChipText}>
+          {/* Bottom Footer Row: Activity + Remaining Pass + Chevron */}
+          <View style={styles.deviceCardFooter}>
+            <View style={styles.deviceCardFooterLeft}>
+              <Ionicons name="time-outline" size={12} color="#9CA3AF" />
+              <Text style={styles.deviceCardFooterText}>
                 {relLast} • {dev.open_count ?? 1} opens
               </Text>
             </View>
-            <Text style={[styles.wizardSubStatus, { color: mode.color }]} numberOfLines={1}>
-              {mode.subLabel}
-            </Text>
-          </View>
-        </View>
 
-        <View style={styles.wizardTrailingCol}>
-          <View
-            style={[
-              styles.wizardPillBadge,
-              { backgroundColor: `${mode.color}1A`, borderColor: `${mode.color}55` },
-            ]}
-          >
-            <Text style={[styles.wizardPillBadgeText, { color: mode.color }]}>{mode.label}</Text>
+            <View style={styles.deviceCardFooterRight}>
+              <Text style={[styles.deviceCardSubStatus, { color: mode.color }]} numberOfLines={1}>
+                {mode.subLabel}
+              </Text>
+              <Ionicons name="chevron-forward" size={15} color="#6B7280" />
+            </View>
           </View>
-          <Ionicons name="chevron-forward" size={16} color="#6B7280" style={{ marginTop: 6 }} />
         </View>
       </Pressable>
     </Animated.View>
@@ -517,12 +144,6 @@ export default function AdminSubscribersScreen() {
   const [devices, setDevices] = useState<DeviceRow[]>([]);
   const [subscribers, setSubscribers] = useState<SubscriberRow[]>([]);
   const [promoCodes, setPromoCodes] = useState<PromoCodeRow[]>([]);
-  const [selectedDevice, setSelectedDevice] = useState<DeviceRow | null>(null);
-  const [devicePromoCode, setDevicePromoCode] = useState('');
-  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
-  const [isBlockingDevice, setIsBlockingDevice] = useState(false);
-
-  const [devicePromoMsg, setDevicePromoMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -580,211 +201,19 @@ export default function AdminSubscribersScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    fetchAdminData();
-  }, [fetchAdminData]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchAdminData();
+    }, [fetchAdminData])
+  );
 
   const handleSelectDevice = useCallback(async (dev: DeviceRow) => {
     await triggerHaptic();
-    setDevicePromoCode('');
-    setDevicePromoMsg(null);
-    setSelectedDevice(dev);
+    router.push({
+      pathname: '/settings/subscriber-device',
+      params: { deviceId: dev.device_id },
+    });
   }, []);
-
-  const availablePromoList = useMemo(() => {
-    return promoCodes.filter(
-      (p) =>
-        p.active &&
-        p.used_count < p.max_uses &&
-        !p.redeemed_by_device_id &&
-        (!p.expires_at || new Date(p.expires_at).getTime() > Date.now())
-    );
-  }, [promoCodes]);
-
-  const selectedPromoObj = useMemo(() => {
-    const code = devicePromoCode.trim().toUpperCase();
-    if (!code) return null;
-    return promoCodes.find((p) => (p.code || '').toUpperCase() === code) || null;
-  }, [devicePromoCode, promoCodes]);
-
-  const handleApplyPromoToDevice = async (codeOverride?: string) => {
-    if (!selectedDevice) return;
-    await triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    const code = (codeOverride ?? devicePromoCode).trim().toUpperCase();
-    if (!code) {
-      setDevicePromoMsg({ ok: false, text: 'Enter or tap an available promo code.' });
-      return;
-    }
-    const cfg = getSupabaseConfig();
-    if (!cfg) {
-      setDevicePromoMsg({ ok: false, text: 'Supabase is not configured.' });
-      return;
-    }
-
-    setIsApplyingPromo(true);
-    setDevicePromoMsg(null);
-    const headers = {
-      apikey: cfg.anonKey,
-      Authorization: `Bearer ${cfg.anonKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-    };
-
-    try {
-      const promoRes = await fetch(
-        `${cfg.url}/rest/v1/promoCodeDetails?code=eq.${encodeURIComponent(code)}&select=*`,
-        { headers }
-      );
-      const promoRows: PromoCodeRow[] = promoRes.ok ? await promoRes.json() : [];
-      const promo = promoRows[0];
-
-      if (!promo) {
-        setDevicePromoMsg({ ok: false, text: `Promo code "${code}" not found.` });
-        return;
-      }
-      if (!promo.active || promo.used_count >= promo.max_uses || promo.redeemed_by_device_id) {
-        setDevicePromoMsg({ ok: false, text: `Promo code "${code}" has already been redeemed.` });
-        return;
-      }
-      if (promo.expires_at && new Date(promo.expires_at).getTime() <= Date.now()) {
-        setDevicePromoMsg({ ok: false, text: `Promo code "${code}" has expired.` });
-        return;
-      }
-
-      const nowIso = new Date().toISOString();
-      const promoDays =
-        promo.promo_type === 'days' && Number(promo.promo_value || 0) > 0
-          ? Math.max(1, Math.round(Number(promo.promo_value)))
-          : promo.expires_at
-          ? Math.max(1, Math.ceil((new Date(promo.expires_at).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
-          : null;
-      const expiresIso = promoDays !== null
-        ? new Date(Date.now() + promoDays * 24 * 60 * 60 * 1000).toISOString()
-        : null;
-      const nextUsed = (promo.used_count || 0) + 1;
-
-      const patchPromo = await fetch(`${cfg.url}/rest/v1/promoCodeDetails?id=eq.${promo.id}`, {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          used_count: nextUsed,
-          active: nextUsed < (promo.max_uses || 1),
-          redeemed_by_device_id: selectedDevice.device_id,
-          redeemed_by_email: selectedDevice.email || 'admin-applied',
-          redeemed_at: nowIso,
-        }),
-      });
-      if (!patchPromo.ok) {
-        setDevicePromoMsg({ ok: false, text: 'Failed to redeem promo code.' });
-        return;
-      }
-
-      const patchDev = await fetch(
-        `${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(selectedDevice.device_id)}`,
-        {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify({ is_subscribed: true }),
-        }
-      );
-      if (!patchDev.ok) {
-        setDevicePromoMsg({ ok: false, text: 'Promo redeemed, but failed to update device status.' });
-        return;
-      }
-
-      await fetch(`${cfg.url}/rest/v1/subscriptionDetails`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          username: selectedDevice.username || selectedDevice.device_model || 'Admin Grant',
-          email: selectedDevice.email || `${selectedDevice.device_id}@device.local`,
-          device_id: selectedDevice.device_id,
-          plan_name: promoDays !== null ? `Admin Promo Pass (${promoDays} Days)` : 'Admin Promo Pass (Unlimited)',
-          base_amount_inr: 19,
-          discount_amount_inr: promo.discount_percent === 100 ? 19 : promo.discount_amount_inr || 0,
-          final_amount_inr: 0,
-          promo_code: code,
-          payment_method: 'admin_promo',
-          status: 'active',
-          subscribed_at: nowIso,
-          expires_at: expiresIso,
-        }),
-      }).catch(() => {});
-
-      setSelectedDevice({ ...selectedDevice, is_subscribed: true });
-      setDevicePromoCode('');
-      setDevicePromoMsg({ ok: true, text: promoDays !== null ? `Applied ${code}! Activated for ${promoDays} days.` : `Applied ${code}! Unlimited access activated.` });
-      fetchAdminData();
-    } catch {
-      setDevicePromoMsg({ ok: false, text: 'Network error applying promo code.' });
-    } finally {
-      setIsApplyingPromo(false);
-    }
-  };
-
-  const handleToggleBlockDevice = (dev: DeviceRow) => {
-    const nextBlocked = !Boolean(dev.is_blocked);
-    triggerHaptic(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert(
-      nextBlocked ? 'Block Device' : 'Unblock Device',
-      nextBlocked
-        ? `Are you sure you want to block "${dev.device_model || dev.device_id}"? This device will lose access to the app.`
-        : `Unblock "${dev.device_model || dev.device_id}" and restore access?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: nextBlocked ? 'Block' : 'Unblock',
-          style: nextBlocked ? 'destructive' : 'default',
-          onPress: async () => {
-            const cfg = getSupabaseConfig();
-            if (!cfg) return;
-            setIsBlockingDevice(true);
-            try {
-              const res = await fetch(
-                ` ${cfg.url}/rest/v1/deviceDetails?device_id=eq.${encodeURIComponent(dev.device_id)} `.trim(),
-                {
-                  method: 'PATCH',
-                  headers: {
-                    apikey: cfg.anonKey,
-                    Authorization: `Bearer ${cfg.anonKey}`,
-                    'Content-Type': 'application/json',
-                    Prefer: 'return=representation',
-                  },
-                  body: JSON.stringify({ is_blocked: nextBlocked }),
-                }
-              );
-              if (res.ok) {
-                setDevices((prev) =>
-                  prev.map((item) =>
-                    item.device_id === dev.device_id ? { ...item, is_blocked: nextBlocked } : item
-                  )
-                );
-                setSelectedDevice((prev) =>
-                  prev && prev.device_id === dev.device_id ? { ...prev, is_blocked: nextBlocked } : prev
-                );
-                setDevicePromoMsg({
-                  ok: true,
-                  text: nextBlocked ? 'Device has been blocked.' : 'Device has been unblocked.',
-                });
-              } else {
-                const errText = await res.text();
-                Alert.alert(
-                  'Block Failed',
-                  errText.includes('is_blocked')
-                    ? 'Please run the latest supabase/subscriptions.sql migration to add the is_blocked column to deviceDetails.'
-                    : `Could not update device: ${errText}`
-                );
-              }
-            } catch {
-              Alert.alert('Network Error', 'Failed to update device block status.');
-            } finally {
-              setIsBlockingDevice(false);
-            }
-          },
-        },
-      ]
-    );
-  };
 
   const filteredDevices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -1074,411 +503,75 @@ export default function AdminSubscribersScreen() {
 
         <BottomSpacing space={60} />
       </ScrollView>
-      {/* Device Details & Admin Promo Modal */}
-      <Modal
-        visible={Boolean(selectedDevice)}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSelectedDevice(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setSelectedDevice(null)} />
-          <View style={styles.modalSheet}>
-            <View style={styles.modalDragHandle} />
-
-            {selectedDevice && (() => {
-              const selectedSub = findDeviceSubscription(selectedDevice, subscribers);
-              const redeemedPromo = promoCodes.find(
-                (p) => p.redeemed_by_device_id && p.redeemed_by_device_id === selectedDevice.device_id
-              );
-              const mode = getDeviceModeInfo(selectedDevice, selectedSub);
-              const isTrialEnded = mode.label === 'EXPIRED';
-              const subRem = calculateRemainingDays(selectedSub?.expires_at);
-              return (
-                <ScrollView
-                  style={{ flexShrink: 1 }}
-                  nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
-                  contentContainerStyle={styles.modalScrollContent}
-                  keyboardShouldPersistTaps="handled"
-                >
-                  {/* Modern Profile Hero Card */}
-                  <LinearGradient
-                    colors={[`${mode.color}28`, 'rgba(22, 24, 36, 0.98)', 'rgba(14, 15, 22, 0.99)']}
-                    start={{ x: 0.1, y: 0 }}
-                    end={{ x: 0.9, y: 1 }}
-                    style={[styles.profileHeroCard, { borderColor: `${mode.color}40` }]}
-                  >
-                    <View style={styles.modalTopBarRow}>
-                      <View style={styles.modalStatusRow}>
-                        <View style={[styles.modePill, { backgroundColor: `${mode.color}24`, borderColor: `${mode.color}66` }]}>
-                          <Ionicons name={mode.icon} size={12} color={mode.color} />
-                          <Text style={[styles.modePillText, { color: mode.color }]}>{mode.label}</Text>
-                        </View>
-                        <Text style={[styles.modalStatusSub, { color: mode.color }]}>{mode.subLabel}</Text>
-                      </View>
-                      <TouchableOpacity
-                        style={styles.modalCloseBtn}
-                        onPress={() => setSelectedDevice(null)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons name="close" size={18} color="#FFFFFF" />
-                      </TouchableOpacity>
-                    </View>
-
-                    {/* Centered Avatar & Identity */}
-                    <View style={styles.profileIdentityWrap}>
-                      <View style={styles.profileAvatarOuter}>
-                        <LinearGradient
-                          colors={[mode.color, `${mode.color}55`, 'rgba(255,255,255,0.14)']}
-                          start={{ x: 0, y: 0 }}
-                          end={{ x: 1, y: 1 }}
-                          style={styles.profileAvatarRing}
-                        >
-                          <View style={styles.profileAvatarInner}>
-                            {selectedDevice.username ? (
-                              <Text style={[styles.profileAvatarInitial, { color: mode.color }]}>
-                                {selectedDevice.username.trim().charAt(0).toUpperCase()}
-                              </Text>
-                            ) : (
-                              <Ionicons name="phone-portrait" size={30} color={mode.color} />
-                            )}
-                          </View>
-                        </LinearGradient>
-                        <View style={[styles.profileStatusDot, { backgroundColor: mode.color }]} />
-                      </View>
-
-                      <Text style={styles.profileDisplayName} selectable>
-                        {selectedDevice.username || selectedDevice.device_model || 'Android Device'}
-                      </Text>
-
-                      <Text style={styles.profileDeviceSubtitle}>
-                        {selectedDevice.username
-                          ? selectedDevice.device_model || 'Android Device'
-                          : 'Guest Device Profile'}
-                      </Text>
-
-                      <View style={styles.profileEmailPill}>
-                        <Ionicons
-                          name="mail-outline"
-                          size={12}
-                          color={selectedDevice.email ? '#D1D1D6' : '#6E6E73'}
-                        />
-                        <Text
-                          style={[
-                            styles.profileEmailText,
-                            !selectedDevice.email && { color: '#6E6E73' },
-                          ]}
-                          selectable
-                        >
-                          {selectedDevice.email || 'No email linked'}
-                        </Text>
-                      </View>
-
-                      <View style={styles.profileBadgesRow}>
-                        <View style={styles.modalMetaChip}>
-                          <Text style={styles.modalMetaChipText}>
-                            {(selectedDevice.platform || 'android').toUpperCase()}
-                          </Text>
-                        </View>
-                        {selectedDevice.os_version ? (
-                          <View style={styles.modalMetaChip}>
-                            <Text style={styles.modalMetaChipText}>
-                              OS {selectedDevice.os_version}
-                            </Text>
-                          </View>
-                        ) : null}
-                        <View style={styles.modalMetaChip}>
-                          <Text style={styles.modalMetaChipText}>
-                            v{selectedDevice.app_version || '1.0.0'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  </LinearGradient>
-
-                  {/* 3-Column Quick Stats Bento Row */}
-                  <View style={styles.profileStatsRow}>
-                    <View style={styles.profileStatCard}>
-                      <View style={[styles.profileStatIconBox, { backgroundColor: 'rgba(10, 132, 255, 0.14)' }]}>
-                        <Ionicons name="pulse-outline" size={16} color="#0A84FF" />
-                      </View>
-                      <Text style={styles.profileStatValue}>{selectedDevice.open_count ?? 1}</Text>
-                      <Text style={styles.profileStatLabel}>Total Opens</Text>
-                    </View>
-
-                    <View style={styles.profileStatCard}>
-                      <View style={[styles.profileStatIconBox, { backgroundColor: 'rgba(191, 90, 242, 0.14)' }]}>
-                        <Ionicons name="time-outline" size={16} color="#BF5AF2" />
-                      </View>
-                      <Text style={styles.profileStatValue} numberOfLines={1}>
-                        {formatRelativeTime(selectedDevice.last_opened_at)}
-                      </Text>
-                      <Text style={styles.profileStatLabel}>Last Active</Text>
-                    </View>
-
-                    <View style={styles.profileStatCard}>
-                      <View style={[styles.profileStatIconBox, { backgroundColor: `${mode.color}20` }]}>
-                        <Ionicons name={mode.icon} size={16} color={mode.color} />
-                      </View>
-                      <Text style={[styles.profileStatValue, { color: mode.color }]} numberOfLines={1}>
-                        {mode.subLabel}
-                      </Text>
-                      <Text style={styles.profileStatLabel}>Pass Status</Text>
-                    </View>
-                  </View>
-
-                  {/* Monthly Pass / Subscription Card (shown when subscribed or linked subscription exists) */}
-                  {(selectedDevice.is_subscribed || selectedSub) && (
-                    <View style={styles.profileSectionCard}>
-                      <View style={styles.profileSectionHeader}>
-                        <Ionicons name="card-outline" size={14} color="#30D158" />
-                        <Text style={styles.profileSectionTitle}>MONTHLY PASS</Text>
-                      </View>
-                      <View style={styles.profileGrid}>
-                        <View style={styles.profileGridTile}>
-                          <View style={styles.profileGridTileTop}>
-                            <Ionicons name="checkmark-circle-outline" size={13} color={subRem.days === 0 ? '#FF453A' : '#30D158'} />
-                            <Text style={styles.profileGridLabel}>Monthly Pass</Text>
-                          </View>
-                          <Text style={[styles.profileGridValue, { color: subRem.days === 0 ? '#FF453A' : '#30D158' }]}>
-                            {subRem.days === 0 ? 'Ended' : 'Enabled'}
-                          </Text>
-                        </View>
-
-                        <View style={styles.profileGridTile}>
-                          <View style={styles.profileGridTileTop}>
-                            <Ionicons name="ribbon-outline" size={13} color="#0A84FF" />
-                            <Text style={styles.profileGridLabel}>Plan</Text>
-                          </View>
-                          <Text style={styles.profileGridValue}>
-                            {selectedSub?.plan_name || 'Monthly Plan'}
-                          </Text>
-                        </View>
-
-                        <View style={styles.profileGridTile}>
-                          <View style={styles.profileGridTileTop}>
-                            <Ionicons name="calendar-outline" size={13} color="#FFB800" />
-                            <Text style={styles.profileGridLabel}>Started</Text>
-                          </View>
-                          <Text style={styles.profileGridValue}>
-                            {formatDateTime(selectedSub?.subscribed_at)}
-                          </Text>
-                        </View>
-
-                        <View style={styles.profileGridTile}>
-                          <View style={styles.profileGridTileTop}>
-                            <Ionicons name="hourglass-outline" size={13} color={subRem.color} />
-                            <Text style={styles.profileGridLabel}>Package Ends</Text>
-                          </View>
-                          <Text style={[styles.profileGridValue, { color: subRem.color }]}>
-                            {selectedSub?.expires_at
-                              ? `${formatDateTime(selectedSub.expires_at)} (${subRem.label})`
-                              : 'No expiry set'}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  )}
-
-                  {/* Animated Device Journey Timeline (Start, Trial Ended, Promo Applied, Package Ends) */}
-                  <DeviceJourneyTimeline
-                    dev={selectedDevice}
-                    subscription={selectedSub}
-                    redeemedPromo={redeemedPromo}
-                  />
-
-                  {/* Hardware ID Badge Card */}
-                  <View style={styles.profileSectionCard}>
-                    <View style={styles.profileSectionHeader}>
-                      <Ionicons name="hardware-chip-outline" size={14} color="#A1A1AA" />
-                      <Text style={styles.profileSectionTitle}>HARDWARE ID</Text>
-                    </View>
-                    <View style={styles.profileIdBox}>
-                      <Text style={styles.profileIdText} selectable>
-                        {selectedDevice.device_id}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Block / Unblock Device Action */}
-                  <TouchableOpacity
-                    style={[
-                      styles.blockDeviceBtn,
-                      selectedDevice.is_blocked
-                        ? { backgroundColor: 'rgba(48, 209, 88, 0.14)', borderColor: 'rgba(48, 209, 88, 0.45)' }
-                        : { backgroundColor: 'rgba(255, 69, 58, 0.14)', borderColor: 'rgba(255, 69, 58, 0.45)' },
-                    ]}
-                    onPress={() => handleToggleBlockDevice(selectedDevice)}
-                    disabled={isBlockingDevice}
-                    activeOpacity={0.8}
-                  >
-                    {isBlockingDevice ? (
-                      <ActivityIndicator size="small" color={selectedDevice.is_blocked ? '#30D158' : '#FF453A'} />
-                    ) : (
-                      <>
-                        <Ionicons
-                          name={selectedDevice.is_blocked ? 'checkmark-circle-outline' : 'ban-outline'}
-                          size={18}
-                          color={selectedDevice.is_blocked ? '#30D158' : '#FF453A'}
-                        />
-                        <Text
-                          style={[
-                            styles.blockDeviceBtnText,
-                            { color: selectedDevice.is_blocked ? '#30D158' : '#FF453A' },
-                          ]}
-                        >
-                          {selectedDevice.is_blocked ? 'Unblock Device' : 'Block Device'}
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-
-                  {/* Admin-Only Promo Code Section when not subscribed */}
-                  {!selectedDevice.is_subscribed && (
-                    <View style={styles.adminPromoSection}>
-                      <View style={styles.adminPromoHeader}>
-                        <View style={styles.adminPromoTitleRow}>
-                          <Ionicons name="pricetag" size={15} color={theme.primary} />
-                          <Text style={styles.adminPromoTitle}>
-                            {isTrialEnded ? 'Trial Ended — Apply Promo Code' : 'Admin Promo Activation'}
-                          </Text>
-                        </View>
-                        <View style={styles.adminBadge}>
-                          <Text style={styles.adminBadgeText}>ADMIN ONLY</Text>
-                        </View>
-                      </View>
-
-                      <Text style={styles.adminPromoHint}>
-                        Apply an active single-use promo code to activate a 30-day subscription for this device.
-                      </Text>
-
-                      <View style={styles.adminPromoInputRow}>
-                        <View style={[styles.inputWithIcon, { flex: 1, height: 42 }]}>
-                          <Ionicons name="pricetag-outline" size={16} color="#8E8E93" />
-                          <TextInput
-                            style={styles.inputInner}
-                            placeholder="Enter promo code (e.g. FREE100)"
-                            placeholderTextColor="#6E6E73"
-                            value={devicePromoCode}
-                            onChangeText={setDevicePromoCode}
-                            autoCapitalize="characters"
-                          />
-                        </View>
-                        <TouchableOpacity
-                          style={[styles.adminApplyBtn, { backgroundColor: theme.primary }]}
-                          onPress={() => handleApplyPromoToDevice()}
-                          disabled={isApplyingPromo}
-                          activeOpacity={0.8}
-                        >
-                          {isApplyingPromo ? (
-                            <ActivityIndicator size="small" color="#000000" />
-                          ) : (
-                            <Text style={styles.adminApplyBtnText}>Apply</Text>
-                          )}
-                        </TouchableOpacity>
-                      </View>
-
-                      {availablePromoList.length > 0 && (
-                        <View style={styles.quickPromosWrap}>
-                          <Text style={styles.quickPromosLabel}>Available Codes (tap to select):</Text>
-                          <View style={styles.quickPromosRow}>
-                            {availablePromoList.slice(0, 8).map((p) => {
-                              const isSelected = devicePromoCode.trim().toUpperCase() === (p.code || '').toUpperCase();
-                              return (
-                                <TouchableOpacity
-                                  key={p.id}
-                                  style={[
-                                    styles.quickPromoChip,
-                                    isSelected && {
-                                      backgroundColor: `${theme.primary}26`,
-                                      borderColor: theme.primary,
-                                    },
-                                  ]}
-                                  onPress={() => {
-                                    triggerHaptic();
-                                    setDevicePromoCode(p.code);
-                                    setDevicePromoMsg(null);
-                                  }}
-                                  disabled={isApplyingPromo}
-                                  activeOpacity={0.75}
-                                >
-                                  <Text
-                                    style={[
-                                      styles.quickPromoChipText,
-                                      isSelected && { color: theme.primary },
-                                    ]}
-                                  >
-                                    {p.code}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-                        </View>
-                      )}
-
-                                            {selectedPromoObj && (() => {
-                        const benefit = formatPromoBenefit(selectedPromoObj);
-                        return (
-                          <View style={styles.selectedPromoCard}>
-                            <View style={styles.selectedPromoTop}>
-                              <View style={styles.selectedPromoBadge}>
-                                <Ionicons name={benefit.isDays ? 'calendar-outline' : 'pricetag-outline'} size={15} color="#30D158" />
-                                <Text style={styles.selectedPromoDays}>{benefit.detail}</Text>
-                              </View>
-                              <Text style={styles.selectedPromoDiscount}>{selectedPromoObj.code}</Text>
-                            </View>
-                            <Text style={styles.selectedPromoSub}>
-                              {benefit.isDays
-                                ? `Activates ${benefit.detail.toLowerCase()} for this device`
-                                : selectedPromoObj.expires_at
-                                ? `Expires on ${formatDate(selectedPromoObj.expires_at)}`
-                                : 'Single-use promo code'}
-                            </Text>
-                          </View>
-                        );
-                      })()}
-
-                      {devicePromoMsg && (
-                        <View
-                          style={[
-                            styles.promoResultBanner,
-                            {
-                              backgroundColor: devicePromoMsg.ok ? 'rgba(48, 209, 88, 0.14)' : 'rgba(255, 69, 58, 0.14)',
-                              borderColor: devicePromoMsg.ok ? 'rgba(48, 209, 88, 0.4)' : 'rgba(255, 69, 58, 0.4)',
-                            },
-                          ]}
-                        >
-                          <Ionicons
-                            name={devicePromoMsg.ok ? 'checkmark-circle' : 'alert-circle'}
-                            size={16}
-                            color={devicePromoMsg.ok ? '#30D158' : '#FF453A'}
-                          />
-                          <Text
-                            style={[
-                              styles.promoResultText,
-                              { color: devicePromoMsg.ok ? '#30D158' : '#FF453A' },
-                            ]}
-                          >
-                            {devicePromoMsg.text}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  )}
-                </ScrollView>
-              );
-            })()}
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
 
+  deviceCard: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+    borderWidth: 1,
+    borderRadius: 18,
+    overflow: 'hidden',
+    marginBottom: 11,
+  },
+  deviceCardAccent: {
+    width: 4,
+  },
+  deviceCardBody: {
+    flex: 1,
+    paddingVertical: 13,
+    paddingHorizontal: 13,
+    gap: 10,
+  },
+  deviceCardTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  deviceCardIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deviceCardTitleCol: {
+    flex: 1,
+  },
+  deviceCardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 9,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.07)',
+    gap: 8,
+  },
+  deviceCardFooterLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  deviceCardFooterText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: '#9CA3AF',
+  },
+  deviceCardFooterRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
+  },
+  deviceCardSubStatus: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
   wizardDeviceCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1710,14 +803,6 @@ const styles = StyleSheet.create({
   emptyText: {
     color: '#8E8E93',
     fontSize: 14,
-  },
-  deviceCard: {
-    backgroundColor: '#13131A',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    padding: 14,
-    marginBottom: 10,
   },
   deviceHeaderRow: {
     flexDirection: 'row',
@@ -2387,7 +1472,21 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   quickPromosWrap: {
-    marginTop: 12,
+    marginTop: 14,
+    gap: 12,
+  },
+  promoGroupWrap: {
+    gap: 8,
+  },
+  promoGroupHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  promoGroupTitle: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.7,
   },
   quickPromosLabel: {
     color: '#A1A1AA',
@@ -2400,6 +1499,17 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
   },
+  quickPromoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
   quickPromoChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -2410,8 +1520,25 @@ const styles = StyleSheet.create({
   },
   quickPromoChipText: {
     color: '#FFFFFF',
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.4,
+  },
+  quickPromoBenefitPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  quickPromoBenefitText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  noPromosHint: {
+    marginTop: 12,
+    fontSize: 12,
+    color: '#8E8E93',
+    fontStyle: 'italic',
   },
   promoResultBanner: {
     flexDirection: 'row',

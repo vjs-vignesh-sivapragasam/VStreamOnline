@@ -131,7 +131,8 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
 }) => {
   const { theme } = useTheme();
 
-  // Create form state
+  // Create modal & form state
+  const [createModalVisible, setCreateModalVisible] = useState(false);
   const [newPromoCode, setNewPromoCode] = useState('');
   const [newPromoType, setNewPromoType] = useState<'days' | 'amount'>('days');
   const [newPromoDays, setNewPromoDays] = useState('5');
@@ -140,7 +141,7 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
   const [newMaxUses, setNewMaxUses] = useState('1');
   const [isCreatingPromo, setIsCreatingPromo] = useState(false);
   const [promoActionMsg, setPromoActionMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [promoFilter, setPromoFilter] = useState<'all' | 'available' | 'redeemed'>('all');
+  const [promoFilter, setPromoFilter] = useState<'available' | 'redeemed'>('available');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Edit modal state
@@ -253,6 +254,7 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
             ? `${payload.discount_percent}% Off`
             : `₹${payload.discount_amount_inr} Off`;
         setPromoActionMsg({ ok: true, text: `Created ${code} (${label})!` });
+        setCreateModalVisible(false);
         onRefresh();
       } else {
         const text = await res.text();
@@ -445,229 +447,24 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
         </LinearGradient>
       </Animated.View>
 
-      {/* Glassmorphic Generator Card */}
-      <Animated.View entering={FadeInDown.delay(50).duration(280)} style={styles.generatorCard}>
-        <View style={styles.generatorHeader}>
-          <View style={[styles.generatorIconWrap, { backgroundColor: theme.iconBg, borderColor: theme.cardBorder }]}>
-            <Ionicons name="sparkles" size={18} color={theme.primary} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.generatorTitle}>Create Promo Code</Text>
-            <Text style={styles.generatorSub}>Generate day passes or instant discounts</Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.randomPillBtn, { backgroundColor: theme.iconBg, borderColor: theme.cardBorder }]}
-            onPress={handleGenerateRandomCode}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="shuffle" size={14} color={theme.primary} />
-            <Text style={[styles.randomPillText, { color: theme.primary }]}>Random</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Segmented Type Switcher */}
-        <View style={styles.segmentedWrap}>
-          {([
-            { key: 'days', label: 'Days Pass', icon: 'calendar-outline' },
-            { key: 'amount', label: 'Discount (₹ / %)', icon: 'pricetag-outline' },
-          ] as const).map((t) => {
-            const active = newPromoType === t.key;
-            return (
-              <TouchableOpacity
-                key={t.key}
-                style={[
-                  styles.segmentedBtn,
-                  active && { backgroundColor: theme.iconBg, borderColor: theme.cardBorder },
-                ]}
-                onPress={() => {
-                  triggerHaptic();
-                  setNewPromoType(t.key);
-                }}
-                activeOpacity={0.8}
-              >
-                <Ionicons name={t.icon} size={15} color={active ? theme.primary : '#9CA3AF'} />
-                <Text style={[styles.segmentedText, active && { color: theme.primary }]}>
-                  {t.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {/* Code Input */}
-        <Text style={styles.fieldLabel}>PROMO CODE</Text>
-        <View style={styles.darkInputWrap}>
-          <Ionicons name="ticket-outline" size={17} color={theme.primary} />
-          <TextInput
-            style={styles.codeInput}
-            placeholder="e.g. USE5DAYS or VIP15"
-            placeholderTextColor="#6B7280"
-            value={newPromoCode}
-            onChangeText={setNewPromoCode}
-            autoCapitalize="characters"
-            autoCorrect={false}
-          />
-          {newPromoCode.length > 0 && (
-            <TouchableOpacity onPress={() => setNewPromoCode('')} hitSlop={8}>
-              <Ionicons name="close-circle" size={17} color="#6B7280" />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* Preset Chips */}
-        {newPromoType === 'days' ? (
-          <>
-            <Text style={[styles.fieldLabel, { marginTop: 12 }]}>ACCESS DURATION</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.presetScroll}
-            >
-              {['1', '2', '3', '5', '7', '15', '30'].map((d) => {
-                const active = newPromoDays === d;
-                return (
-                  <TouchableOpacity
-                    key={d}
-                    style={[
-                      styles.presetChip,
-                      active && { backgroundColor: theme.iconBg, borderColor: theme.primary },
-                    ]}
-                    onPress={() => {
-                      triggerHaptic();
-                      setNewPromoDays(d);
-                    }}
-                  >
-                    <Text style={[styles.presetChipText, active && { color: theme.primary }]}>
-                      {d} {d === '1' ? 'Day' : 'Days'}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-          </>
-        ) : (
-          <>
-            <Text style={[styles.fieldLabel, { marginTop: 12 }]}>DISCOUNT MODE & VALUE</Text>
-            <View style={styles.modeRow}>
-              {([
-                { key: 'flat', label: 'Flat ₹ Off' },
-                { key: 'percent', label: 'Percent % Off' },
-              ] as const).map((m) => {
-                const active = newAmountMode === m.key;
-                return (
-                  <TouchableOpacity
-                    key={m.key}
-                    style={[
-                      styles.presetChip,
-                      { flex: 1, alignItems: 'center' },
-                      active && { backgroundColor: theme.iconBg, borderColor: theme.primary },
-                    ]}
-                    onPress={() => {
-                      triggerHaptic();
-                      setNewAmountMode(m.key);
-                      setNewAmountValue(m.key === 'percent' ? '100' : '10');
-                    }}
-                  >
-                    <Text style={[styles.presetChipText, active && { color: theme.primary }]}>
-                      {m.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={[styles.presetScroll, { marginTop: 8 }]}
-            >
-              {(newAmountMode === 'percent' ? ['25', '50', '100'] : ['5', '8', '10', '15', '19']).map(
-                (v) => {
-                  const active = newAmountValue === v;
-                  return (
-                    <TouchableOpacity
-                      key={v}
-                      style={[
-                        styles.presetChip,
-                        active && { backgroundColor: theme.iconBg, borderColor: theme.primary },
-                      ]}
-                      onPress={() => {
-                        triggerHaptic();
-                        setNewAmountValue(v);
-                      }}
-                    >
-                      <Text style={[styles.presetChipText, active && { color: theme.primary }]}>
-                        {newAmountMode === 'percent' ? `${v}%` : `₹${v}`}
-                      </Text>
-                    </TouchableOpacity>
-                  );
-                }
-              )}
-            </ScrollView>
-          </>
-        )}
-
-        {/* Value + Max Uses Row */}
-        <View style={styles.twoColRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
-              {newPromoType === 'days'
-                ? 'CUSTOM DAYS'
-                : newAmountMode === 'percent'
-                ? 'PERCENT (%)'
-                : 'AMOUNT (₹)'}
-            </Text>
-            <View style={styles.darkInputWrap}>
-              <Ionicons
-                name={newPromoType === 'days' ? 'calendar-outline' : 'cash-outline'}
-                size={16}
-                color="#9CA3AF"
-              />
-              <TextInput
-                style={styles.numericInput}
-                value={newPromoType === 'days' ? newPromoDays : newAmountValue}
-                onChangeText={(txt) => {
-                  const clean = txt.replace(/[^0-9]/g, '');
-                  if (newPromoType === 'days') setNewPromoDays(clean);
-                  else setNewAmountValue(clean);
-                }}
-                keyboardType="numeric"
-                placeholder="0"
-                placeholderTextColor="#6B7280"
-              />
-            </View>
-          </View>
-
-          <View style={{ width: 110 }}>
-            <Text style={[styles.fieldLabel, { marginTop: 12 }]}>MAX USES</Text>
-            <View style={styles.darkInputWrap}>
-              <Ionicons name="layers-outline" size={16} color="#9CA3AF" />
-              <TextInput
-                style={styles.numericInput}
-                value={newMaxUses}
-                onChangeText={(txt) => setNewMaxUses(txt.replace(/[^0-9]/g, ''))}
-                keyboardType="numeric"
-                placeholder="1"
-                placeholderTextColor="#6B7280"
-              />
-            </View>
-          </View>
-        </View>
-
-        {/* Generate CTA */}
+      {/* Primary Create Promo Trigger */}
+      <Animated.View entering={FadeInDown.delay(40).duration(240)} style={{ marginBottom: 16 }}>
         <TouchableOpacity
-          style={[styles.generateCtaBtn, { backgroundColor: theme.primary }]}
-          onPress={handleCreatePromo}
-          disabled={isCreatingPromo}
           activeOpacity={0.85}
+          onPress={() => {
+            triggerHaptic();
+            setCreateModalVisible(true);
+          }}
         >
-          {isCreatingPromo ? (
-            <ActivityIndicator size="small" color="#09090B" />
-          ) : (
-            <>
-              <Ionicons name="add-circle" size={18} color="#09090B" />
-              <Text style={styles.generateCtaText}>Generate Promo Code</Text>
-            </>
-          )}
+          <LinearGradient
+            colors={[theme.primary, '#7C3AED']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.createTriggerBtn}
+          >
+            <Ionicons name="add-circle-outline" size={20} color="#FFFFFF" />
+            <Text style={styles.createTriggerBtnText}>Create New Promo Code</Text>
+          </LinearGradient>
         </TouchableOpacity>
 
         {promoActionMsg && (
@@ -698,6 +495,9 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
             >
               {promoActionMsg.text}
             </Text>
+            <TouchableOpacity onPress={() => setPromoActionMsg(null)} hitSlop={8}>
+              <Ionicons name="close" size={16} color="#9CA3AF" />
+            </TouchableOpacity>
           </Animated.View>
         )}
       </Animated.View>
@@ -705,7 +505,6 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
       {/* Filter Pills */}
       <View style={styles.filterRow}>
         {([
-          { key: 'all', label: `All (${promoCounts.all})` },
           { key: 'available', label: `Available (${promoCounts.available})` },
           { key: 'redeemed', label: `Redeemed (${promoCounts.redeemed})` },
         ] as const).map((f) => {
@@ -894,6 +693,242 @@ export const PromoCodeManager: React.FC<PromoCodeManagerProps> = ({
           </Animated.View>
         );
       })}
+
+      {/* Create Promo Modal */}
+      <Modal
+        visible={createModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setCreateModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCreateModalVisible(false)} />
+          <View style={styles.modalSheet}>
+            <View style={styles.modalDragHandle} />
+            <ScrollView
+              contentContainerStyle={styles.modalScrollContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              <View style={styles.modalTopBarRow}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={[styles.generatorIconWrap, { backgroundColor: theme.iconBg, borderColor: theme.cardBorder }]}>
+                    <Ionicons name="sparkles" size={18} color={theme.primary} />
+                  </View>
+                  <View>
+                    <Text style={styles.modalTitle}>Create Promo Code</Text>
+                    <Text style={styles.generatorSub}>Day passes or instant discounts</Text>
+                  </View>
+                </View>
+                <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setCreateModalVisible(false)}>
+                  <Ionicons name="close" size={18} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Segmented Type Switcher */}
+              <View style={styles.segmentedWrap}>
+                {([
+                  { key: 'days', label: 'Days Pass', icon: 'calendar-outline' },
+                  { key: 'amount', label: 'Discount (₹ / %)', icon: 'pricetag-outline' },
+                ] as const).map((t) => {
+                  const active = newPromoType === t.key;
+                  return (
+                    <TouchableOpacity
+                      key={t.key}
+                      style={[
+                        styles.segmentedBtn,
+                        active && { backgroundColor: theme.iconBg, borderColor: theme.cardBorder },
+                      ]}
+                      onPress={() => {
+                        triggerHaptic();
+                        setNewPromoType(t.key);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons name={t.icon} size={15} color={active ? theme.primary : '#9CA3AF'} />
+                      <Text style={[styles.segmentedText, active && { color: theme.primary }]}>
+                        {t.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Code Input + Random */}
+              <View style={styles.labelWithActionRow}>
+                <Text style={styles.fieldLabel}>PROMO CODE</Text>
+                <TouchableOpacity
+                  style={[styles.randomPillBtn, { backgroundColor: theme.iconBg, borderColor: theme.cardBorder }]}
+                  onPress={handleGenerateRandomCode}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="shuffle" size={13} color={theme.primary} />
+                  <Text style={[styles.randomPillText, { color: theme.primary }]}>Random</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.darkInputWrap}>
+                <Ionicons name="ticket-outline" size={17} color={theme.primary} />
+                <TextInput
+                  style={styles.codeInput}
+                  placeholder="e.g. USE5DAYS or VIP15"
+                  placeholderTextColor="#6B7280"
+                  value={newPromoCode}
+                  onChangeText={setNewPromoCode}
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                />
+                {newPromoCode.length > 0 && (
+                  <TouchableOpacity onPress={() => setNewPromoCode('')} hitSlop={8}>
+                    <Ionicons name="close-circle" size={17} color="#6B7280" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Discount Mode & Presets (only for Discount type; Days Pass uses Custom Days textbox directly) */}
+              {newPromoType === 'amount' && (
+                <>
+                  <Text style={[styles.fieldLabel, { marginTop: 14 }]}>DISCOUNT MODE & PRESETS</Text>
+                  <View style={styles.modeRow}>
+                    {([
+                      { key: 'flat', label: 'Flat ₹ Off' },
+                      { key: 'percent', label: 'Percent % Off' },
+                    ] as const).map((m) => {
+                      const active = newAmountMode === m.key;
+                      return (
+                        <TouchableOpacity
+                          key={m.key}
+                          style={[
+                            styles.presetChip,
+                            { flex: 1, alignItems: 'center' },
+                            active && { backgroundColor: theme.iconBg, borderColor: theme.primary },
+                          ]}
+                          onPress={() => {
+                            triggerHaptic();
+                            setNewAmountMode(m.key);
+                            setNewAmountValue(m.key === 'percent' ? '100' : '10');
+                          }}
+                        >
+                          <Text style={[styles.presetChipText, active && { color: theme.primary }]}>
+                            {m.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={[styles.presetScroll, { marginTop: 8 }]}
+                  >
+                    {(newAmountMode === 'percent' ? ['25', '50', '100'] : ['5', '8', '10', '15', '19']).map(
+                      (v) => {
+                        const active = newAmountValue === v;
+                        return (
+                          <TouchableOpacity
+                            key={v}
+                            style={[
+                              styles.presetChip,
+                              active && { backgroundColor: theme.iconBg, borderColor: theme.primary },
+                            ]}
+                            onPress={() => {
+                              triggerHaptic();
+                              setNewAmountValue(v);
+                            }}
+                          >
+                            <Text style={[styles.presetChipText, active && { color: theme.primary }]}>
+                              {newAmountMode === 'percent' ? `${v}%` : `₹${v}`}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      }
+                    )}
+                  </ScrollView>
+                </>
+              )}
+
+              {/* Value + Max Uses Row */}
+              <View style={styles.twoColRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.fieldLabel, { marginTop: 14 }]}>
+                    {newPromoType === 'days'
+                      ? 'CUSTOM DAYS'
+                      : newAmountMode === 'percent'
+                      ? 'PERCENT (%)'
+                      : 'AMOUNT (₹)'}
+                  </Text>
+                  <View style={styles.darkInputWrap}>
+                    <Ionicons
+                      name={newPromoType === 'days' ? 'calendar-outline' : 'cash-outline'}
+                      size={16}
+                      color="#9CA3AF"
+                    />
+                    <TextInput
+                      style={styles.numericInput}
+                      value={newPromoType === 'days' ? newPromoDays : newAmountValue}
+                      onChangeText={(txt) => {
+                        const clean = txt.replace(/[^0-9]/g, '');
+                        if (newPromoType === 'days') setNewPromoDays(clean);
+                        else setNewAmountValue(clean);
+                      }}
+                      keyboardType="numeric"
+                      placeholder={newPromoType === 'days' ? '5' : '0'}
+                      placeholderTextColor="#6B7280"
+                    />
+                  </View>
+                </View>
+
+                <View style={{ width: 115 }}>
+                  <Text style={[styles.fieldLabel, { marginTop: 14 }]}>MAX USES</Text>
+                  <View style={styles.darkInputWrap}>
+                    <Ionicons name="layers-outline" size={16} color="#9CA3AF" />
+                    <TextInput
+                      style={styles.numericInput}
+                      value={newMaxUses}
+                      onChangeText={(txt) => setNewMaxUses(txt.replace(/[^0-9]/g, ''))}
+                      keyboardType="numeric"
+                      placeholder="1"
+                      placeholderTextColor="#6B7280"
+                    />
+                  </View>
+                </View>
+              </View>
+
+              {promoActionMsg && !promoActionMsg.ok && (
+                <View
+                  style={[
+                    styles.feedbackBanner,
+                    {
+                      backgroundColor: 'rgba(255, 69, 58, 0.12)',
+                      borderColor: 'rgba(255, 69, 58, 0.35)',
+                    },
+                  ]}
+                >
+                  <Ionicons name="alert-circle" size={16} color="#FF453A" />
+                  <Text style={[styles.feedbackText, { color: '#FF453A' }]}>
+                    {promoActionMsg.text}
+                  </Text>
+                </View>
+              )}
+
+              {/* Generate CTA */}
+              <TouchableOpacity
+                style={[styles.generateCtaBtn, { backgroundColor: theme.primary, marginTop: 18 }]}
+                onPress={handleCreatePromo}
+                disabled={isCreatingPromo}
+                activeOpacity={0.85}
+              >
+                {isCreatingPromo ? (
+                  <ActivityIndicator size="small" color="#09090B" />
+                ) : (
+                  <>
+                    <Ionicons name="add-circle" size={18} color="#09090B" />
+                    <Text style={styles.generateCtaText}>Generate Promo Code</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Edit Promo Modal */}
       <Modal
@@ -1287,13 +1322,32 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
   },
+  createTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    height: 48,
+    borderRadius: 15,
+  },
+  createTriggerBtnText: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  labelWithActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
   ticketCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
     borderRadius: 18,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',
-    padding: 14,
-    marginBottom: 10,
+    padding: 16,
+    marginBottom: 12,
   },
   ticketMainRow: {
     flexDirection: 'row',

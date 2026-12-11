@@ -7,8 +7,8 @@ export const SUBSCRIPTION_PRICE_INR = 19;
 export const SUBSCRIPTION_PAYEE_NAME = 'S Vignesh';
 export const SUBSCRIPTION_UPI_ID = 'vigneshsivapragasam28-1@okaxis';
 
-// Fallback only until remote `appConfigurationDetails` row is fetched from Supabase
-const DEFAULT_TRIAL_MINUTES = 180;
+// Fallback only until remote `appConfigurationDetails` row is fetched from Supabase (30 days)
+const DEFAULT_TRIAL_MINUTES = 30 * 24 * 60;
 export const MONTHLY_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const STORAGE_KEY = 'subscription:state_v1';
@@ -157,6 +157,7 @@ class SubscriptionService {
     try {
       storageService.setItem(REMOTE_CONFIG_KEY, JSON.stringify(cfg));
     } catch {}
+    AsyncStorage.setItem(REMOTE_CONFIG_KEY, JSON.stringify(cfg)).catch(() => {});
   }
 
   /**
@@ -278,14 +279,23 @@ class SubscriptionService {
       });
       if (!res.ok) return;
       const rows = await res.json();
-      if (!Array.isArray(rows) || !rows[0]) return;
+      if (!Array.isArray(rows) || !rows[0]) {
+        // Device was deleted from Supabase (e.g. by admin) -> re-register fresh
+        await this.registerOrTouchDeviceLaunch(true);
+        return;
+      }
 
       const row = rows[0];
       const remoteBlocked = Boolean(row.is_blocked);
       const remoteSubscribed = Boolean(row.is_subscribed);
+      const remoteTrialStarted = row.trial_started_at ? new Date(row.trial_started_at).getTime() : 0;
       const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+      const nextTrialStarted =
+        !isNaN(remoteTrialStarted) && remoteTrialStarted > 0
+          ? remoteTrialStarted
+          : this.state.trialStartedAt;
       const nextTrialEnds =
-        !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+        !isNaN(remoteTrialEnds) && remoteTrialEnds > 0
           ? remoteTrialEnds
           : this.state.trialEndsAt;
 
@@ -295,6 +305,7 @@ class SubscriptionService {
 
       if (
         remoteBlocked !== Boolean(this.state.isBlocked) ||
+        nextTrialStarted !== this.state.trialStartedAt ||
         nextTrialEnds !== this.state.trialEndsAt ||
         shouldActivate ||
         shouldDeactivate
@@ -302,6 +313,7 @@ class SubscriptionService {
         this.saveState({
           ...this.state,
           isBlocked: remoteBlocked,
+          trialStartedAt: nextTrialStarted,
           trialEndsAt: nextTrialEnds,
           ...(shouldActivate
             ? {
@@ -326,11 +338,11 @@ class SubscriptionService {
    * Android: On first launch, registers device in Supabase `deviceDetails` without username/email/subscription.
    * On every subsequent launch / reopen, updates `last_opened_at` and increments `open_count`.
    */
-  public async registerOrTouchDeviceLaunch(): Promise<void> {
+  public async registerOrTouchDeviceLaunch(force = false): Promise<void> {
     if (Platform.OS !== 'android') return;
 
     const nowMs = Date.now();
-    if (nowMs - this.lastDeviceTouchAt < 5000) return;
+    if (!force && nowMs - this.lastDeviceTouchAt < 5000) return;
     this.lastDeviceTouchAt = nowMs;
 
     await this.ensureInitialized();
@@ -387,9 +399,14 @@ class SubscriptionService {
       if (Array.isArray(existingRows) && existingRows.length > 0) {
         const row = existingRows[0];
         const remoteBlocked = Boolean(row.is_blocked);
+        const remoteTrialStarted = row.trial_started_at ? new Date(row.trial_started_at).getTime() : 0;
         const remoteTrialEnds = row.trial_ends_at ? new Date(row.trial_ends_at).getTime() : 0;
+        const nextTrialStarted =
+          !isNaN(remoteTrialStarted) && remoteTrialStarted > 0
+            ? remoteTrialStarted
+            : this.state.trialStartedAt;
         const nextTrialEnds =
-          !isNaN(remoteTrialEnds) && remoteTrialEnds > this.state.trialEndsAt
+          !isNaN(remoteTrialEnds) && remoteTrialEnds > 0
             ? remoteTrialEnds
             : this.state.trialEndsAt;
         const remoteSubscribed = Boolean(row.is_subscribed);
@@ -397,12 +414,14 @@ class SubscriptionService {
 
         if (
           remoteBlocked !== Boolean(this.state.isBlocked) ||
+          nextTrialStarted !== this.state.trialStartedAt ||
           nextTrialEnds !== this.state.trialEndsAt ||
           shouldActivate
         ) {
           this.saveState({
             ...this.state,
             isBlocked: remoteBlocked,
+            trialStartedAt: nextTrialStarted,
             trialEndsAt: nextTrialEnds,
             ...(shouldActivate
               ? {
@@ -429,25 +448,28 @@ class SubscriptionService {
               os_version: osVersion,
               device_model: deviceModel,
               app_version: appVersion,
-              trial_ends_at: new Date(this.state.trialEndsAt).toISOString(),
             }),
           }
         );
       } else {
-        // Device is not registered in Supabase yet: start fresh trial from now if not already subscribed
-        const freshTrialStart = this.isSubscribedActive() ? this.state.trialStartedAt : nowMs;
-        const freshTrialEnd = this.isSubscribedActive()
-          ? this.state.trialEndsAt
-          : nowMs + this.remoteConfig.trialDurationMinutes * 60 * 1000;
+        // Device is not registered in Supabase (new device or deleted by admin):
+        // Sync latest remote config first so trialDurationMinutes is accurate (e.g. 30 days)
+        await this.syncRemoteConfig();
+        const freshNowMs = Date.now();
+        const freshNowIso = new Date(freshNowMs).toISOString();
+        const freshTrialStart = freshNowMs;
+        const freshTrialEnd = freshNowMs + this.remoteConfig.trialDurationMinutes * 60 * 1000;
 
-        if (!this.isSubscribedActive()) {
-          this.saveState({
-            ...this.state,
-            status: 'trial',
-            trialStartedAt: freshTrialStart,
-            trialEndsAt: freshTrialEnd,
-          });
-        }
+        this.saveState({
+          deviceId,
+          trialStartedAt: freshTrialStart,
+          trialEndsAt: freshTrialEnd,
+          status: 'trial',
+          isBlocked: false,
+          baseAmountInr: this.remoteConfig.monthlyPriceInr,
+          discountAmountInr: 0,
+          finalAmountInr: this.remoteConfig.monthlyPriceInr,
+        });
 
         await fetch(`${cfg.url}/rest/v1/deviceDetails`, {
           method: 'POST',
@@ -462,10 +484,10 @@ class SubscriptionService {
             os_version: osVersion,
             device_model: deviceModel,
             app_version: appVersion,
-            trial_started_at: new Date(freshTrialStart).toISOString(),
+            trial_started_at: freshNowIso,
             trial_ends_at: new Date(freshTrialEnd).toISOString(),
-            first_opened_at: nowIso,
-            last_opened_at: nowIso,
+            first_opened_at: freshNowIso,
+            last_opened_at: freshNowIso,
             open_count: 1,
           }),
         });
@@ -534,6 +556,7 @@ class SubscriptionService {
     try {
       storageService.setItem(STORAGE_KEY, JSON.stringify(next));
     } catch {}
+    AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
     this.notify();
   }
 

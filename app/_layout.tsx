@@ -333,6 +333,14 @@ function RootLayoutNav() {
               }}
             />
             <Stack.Screen
+              name="settings/subscriber-device"
+              options={{
+                headerShown: false,
+                headerTransparent: true,
+                headerBackground: InvisibleHeaderBackground,
+              }}
+            />
+            <Stack.Screen
               name="settings/subscription"
               options={{
                 headerShown: false,

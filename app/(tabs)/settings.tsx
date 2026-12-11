@@ -232,7 +232,7 @@ const SettingsScreen = () => {
             iconColor={theme.primary}
             valueText={
               deviceSummary
-                ? `${deviceSummary.total} Devices ? ${deviceSummary.subscribed} Paid`
+                ? `${deviceSummary.total} ${deviceSummary.total === 1 ? 'Device' : 'Devices'}`
                 : 'Manage'
             }
             valueColor={theme.primary}

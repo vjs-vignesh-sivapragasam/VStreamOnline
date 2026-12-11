@@ -80,12 +80,15 @@ export function matchesLanguage(video: YouTubeVideoItem, languages: string[]): b
 
 const CATEGORY_CHIPS = [
   'All',
-  'Today Tamil Live News',
-  'Trending',
-  'Tamil Movies',
+  'News',
+  'Subscriptions',
+  'Tech News',
+  'Stocks',
+  'Adults',
+  'English Interview',
+  'TEDx',
   'Trailers',
   'Music',
-  'News',
   'Comedy',
   'Podcasts',
   'Gaming',
@@ -103,18 +106,29 @@ const CATEGORY_MAP: Record<string, CategoryConfig> = {
     sp: 'CAMSBAgDEAE%253D', // This week's top trending & viral videos
     refreshSp: 'CAMSBAgCEAE%253D', // Today's trending / newly viral videos (updates daily)
   },
-  'Today Tamil Live News': {
+  News: {
     query: 'today tamil live news',
     sp: 'EgJAAQ%253D%253D', // Live filter / today live streams
     refreshSp: 'CAI%253D',
   },
-  Trending: {
-    query: 'trending',
-    sp: 'CAMSBAgCEAE%253D', // Today's top trending videos
-    refreshSp: 'CAMSBAgDEAE%253D', // This week's trending
+  'Tech News': {
+    query: 'latest tech news today',
+    sp: 'CAMSBAgCEAE%253D',
   },
-  'Tamil Movies': {
-    query: 'latest tamil movies 2026',
+  Stocks: {
+    query: 'stock market news today',
+    sp: 'CAMSBAgCEAE%253D',
+  },
+  Adults: {
+    query: 'adult stand up comedy',
+    sp: 'CAMSBAgDEAE%253D',
+  },
+  'English Interview': {
+    query: 'english interview practice',
+  },
+  TEDx: {
+    query: 'tedx talks',
+    sp: 'CAMSBAgDEAE%253D',
   },
   Trailers: {
     query: 'latest official trailers',
@@ -123,10 +137,6 @@ const CATEGORY_MAP: Record<string, CategoryConfig> = {
   Music: {
     query: 'new trending songs',
     sp: 'CAMSBAgDEAE%253D',
-  },
-  News: {
-    query: 'latest breaking news today',
-    sp: 'CAMSBAgCEAE%253D',
   },
   Comedy: {
     query: 'trending comedy videos',
@@ -515,7 +525,11 @@ export default function YouTubeScreen() {
   // Dynamic Category Chips reflecting Google Account feeds
   const dynamicCategoryChips = useMemo(() => {
     if (authStatus.authenticated) {
-      return ['Home', 'Subscriptions', ...CATEGORY_CHIPS.filter((c) => c !== 'All' && c !== 'Home')];
+      return [
+        'Home',
+        'Subscriptions',
+        ...CATEGORY_CHIPS.filter((c) => c !== 'All' && c !== 'Home' && c !== 'Subscriptions'),
+      ];
     }
     return ['All', ...CATEGORY_CHIPS.filter((c) => c !== 'All')];
   }, [authStatus.authenticated]);
@@ -1191,19 +1205,11 @@ export default function YouTubeScreen() {
                     style={{ marginRight: 5 }}
                   />
                 )}
-                {item === 'Today Tamil Live News' && (
+                {item === 'News' && (
                   <Ionicons
                     name="radio"
                     size={13}
                     color={isSelected ? '#000000' : theme.primary}
-                    style={{ marginRight: 5 }}
-                  />
-                )}
-                {item === 'Trending' && (
-                  <Ionicons
-                    name="flame"
-                    size={13}
-                    color={isSelected ? '#000000' : '#FF6B00'}
                     style={{ marginRight: 5 }}
                   />
                 )}

@@ -24,7 +24,7 @@ $$ language plpgsql;
 create table if not exists public."appConfigurationDetails" (
   id uuid primary key default gen_random_uuid(),
   config_key text not null unique default 'default',
-  trial_duration_minutes integer not null default 180 check (trial_duration_minutes >= 0),
+  trial_duration_minutes integer not null default 43200 check (trial_duration_minutes >= 0),
   monthly_price_inr numeric(10, 2) not null default 19.00 check (monthly_price_inr >= 0),
   upi_id text not null default 'vigneshsivapragasam28-1@okaxis',
   payee_name text not null default 'S Vignesh',
@@ -43,7 +43,7 @@ insert into public."appConfigurationDetails" (
 )
 values (
   'default',
-  180,
+  43200,
   19.00,
   'vigneshsivapragasam28-1@okaxis',
   'S Vignesh'
