@@ -31,7 +31,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { Text, StatusBar } from '@/components/Themed';
-import BottomSpacing from '@/components/BottomSpacing';
 import { useTheme } from '@/contexts/ThemeContext';
 import { isHapticsSupported } from '@/utils/platform';
 import { subscriptionService } from '@/services/SubscriptionService';
@@ -373,95 +372,82 @@ export default function SubscriptionScreen() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          bounces={false}
+          alwaysBounceVertical={false}
         >
-          {/* Animated Hero Icon Stage */}
+          {/* Compact Hero Header */}
           <Animated.View entering={FadeInDown.delay(40).duration(340)} style={styles.heroWrap}>
-            <View style={styles.heroStage}>
-              <Animated.View
-                style={[
-                  styles.pulseOuterRing,
-                  { borderColor: `${accentColor}26` },
-                  pulseRingStyle,
-                ]}
-              />
-              <View
-                style={[
-                  styles.pulseInnerRing,
-                  {
-                    borderColor: `${accentColor}50`,
-                    backgroundColor: `${accentColor}12`,
-                  },
-                ]}
-              />
-              <Animated.View style={heroFloatStyle}>
-                <LinearGradient
-                  colors={[`${accentColor}38`, `${accentColor}14`]}
-                  style={[styles.heroIconGradient, { borderColor: `${accentColor}75` }]}
+            <View style={styles.heroRow}>
+              <View style={styles.heroStage}>
+                <Animated.View
+                  style={[
+                    styles.pulseOuterRing,
+                    { borderColor: `${accentColor}26` },
+                    pulseRingStyle,
+                  ]}
+                />
+                <View
+                  style={[
+                    styles.pulseInnerRing,
+                    {
+                      borderColor: `${accentColor}50`,
+                      backgroundColor: `${accentColor}12`,
+                    },
+                  ]}
+                />
+                <Animated.View style={heroFloatStyle}>
+                  <LinearGradient
+                    colors={[`${accentColor}38`, `${accentColor}14`]}
+                    style={[styles.heroIconGradient, { borderColor: `${accentColor}75` }]}
+                  >
+                    <Ionicons
+                      name={isSubscribed ? 'checkmark-done' : 'diamond'}
+                      size={26}
+                      color={isSubscribed ? '#34D399' : accentColor}
+                    />
+                  </LinearGradient>
+                </Animated.View>
+              </View>
+
+              <View style={styles.heroInfoCol}>
+                <View
+                  style={[
+                    styles.pillBadge,
+                    {
+                      backgroundColor: `${accentColor}18`,
+                      borderColor: `${accentColor}44`,
+                    },
+                  ]}
                 >
-                  <Ionicons
-                    name={isSubscribed ? 'checkmark-done' : 'diamond'}
-                    size={42}
-                    color={isSubscribed ? '#34D399' : accentColor}
-                  />
-                </LinearGradient>
-              </Animated.View>
-
-              <Animated.View
-                entering={ZoomIn.delay(140).duration(320)}
-                style={[styles.orbitBadge, { top: 6, right: 8, borderColor: 'rgba(255, 184, 0, 0.45)' }]}
-              >
-                <Ionicons name="sparkles" size={14} color="#FFB800" />
-              </Animated.View>
-              <Animated.View
-                entering={ZoomIn.delay(220).duration(320)}
-                style={[styles.orbitBadge, { bottom: 10, left: 6, borderColor: 'rgba(52, 211, 153, 0.45)' }]}
-              >
-                <Ionicons name="flash" size={14} color="#34D399" />
-              </Animated.View>
-              <Animated.View
-                entering={ZoomIn.delay(300).duration(320)}
-                style={[styles.orbitBadge, { top: 20, left: 2, borderColor: 'rgba(56, 189, 248, 0.45)' }]}
-              >
-                <Ionicons name="shield-checkmark" size={14} color="#38BDF8" />
-              </Animated.View>
-            </View>
-
-            <View
-              style={[
-                styles.pillBadge,
-                {
-                  backgroundColor: `${accentColor}18`,
-                  borderColor: `${accentColor}44`,
-                },
-              ]}
-            >
-              <Ionicons name="diamond" size={12} color={accentColor} />
-              <Text style={[styles.pillBadgeText, { color: accentColor }]}>MONTHLY PASS</Text>
-            </View>
-
-            <View style={styles.priceRow}>
-              <Text style={styles.priceCurrency}>₹</Text>
-              <Text style={styles.priceAmount}>{finalAmount}</Text>
-              <Text style={styles.pricePeriod}>/ month</Text>
-              {discountAmount > 0 && (
-                <View style={styles.discountChip}>
-                  <Text style={styles.strikePrice}>₹{remoteCfg.monthlyPriceInr}</Text>
-                  <Text style={styles.saveTag}>SAVE ₹{discountAmount}</Text>
+                  <Ionicons name="diamond" size={11} color={accentColor} />
+                  <Text style={[styles.pillBadgeText, { color: accentColor }]}>MONTHLY PASS</Text>
                 </View>
-              )}
-            </View>
 
-            <Text style={styles.heroSubtitle}>
-              Unlock unlimited 4K streaming, Stremio addons, and offline downloads across your library.
-            </Text>
+                <View style={styles.priceRow}>
+                  <Text style={styles.priceCurrency}>₹</Text>
+                  <Text style={styles.priceAmount}>{finalAmount}</Text>
+                  <Text style={styles.pricePeriod}>/ month</Text>
+                  {discountAmount > 0 && (
+                    <View style={styles.discountChip}>
+                      <Text style={styles.strikePrice}>₹{remoteCfg.monthlyPriceInr}</Text>
+                      <Text style={styles.saveTag}>SAVE ₹{discountAmount}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <Text style={styles.heroSubtitle} numberOfLines={2}>
+                  4K streaming, Stremio addons & unlimited offline downloads.
+                </Text>
+              </View>
+            </View>
           </Animated.View>
 
-          {/* Staggered Wizard Feature Cards */}
+          {/* Compact 3-Column Perks Strip */}
           <View style={styles.featureList}>
             {PASS_PERKS.map((perk, idx) => (
               <Animated.View
                 key={perk.title}
-                entering={FadeInUp.delay(100 + idx * 80).duration(340)}
+                entering={FadeInUp.delay(80 + idx * 60).duration(300)}
                 style={styles.featureCard}
               >
                 <View
@@ -473,13 +459,11 @@ export default function SubscriptionScreen() {
                     },
                   ]}
                 >
-                  <Ionicons name={perk.icon} size={19} color={perk.color} />
+                  <Ionicons name={perk.icon} size={16} color={perk.color} />
                 </View>
-                <View style={styles.featureTextWrap}>
-                  <Text style={styles.featureTitle}>{perk.title}</Text>
-                  <Text style={styles.featureDesc}>{perk.desc}</Text>
-                </View>
-                <Ionicons name="checkmark-circle" size={18} color={`${perk.color}CC`} />
+                <Text style={styles.featureTitle} numberOfLines={2}>
+                  {perk.title}
+                </Text>
               </Animated.View>
             ))}
           </View>
@@ -708,7 +692,6 @@ export default function SubscriptionScreen() {
             </Animated.View>
           )}
 
-          <BottomSpacing space={60} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -771,178 +754,174 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   scrollContent: {
-    paddingHorizontal: 18,
+    flexGrow: 1,
+    paddingHorizontal: 16,
     paddingTop: 4,
+    paddingBottom: 16,
   },
   heroWrap: {
+    marginBottom: 10,
+  },
+  heroRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 18,
+    gap: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.035)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 18,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  heroInfoCol: {
+    flex: 1,
+    alignItems: 'flex-start',
   },
   heroStage: {
-    width: 140,
-    height: 140,
+    width: 68,
+    height: 68,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
   },
   pulseOuterRing: {
     position: 'absolute',
-    width: 126,
-    height: 126,
-    borderRadius: 63,
+    width: 66,
+    height: 66,
+    borderRadius: 33,
     borderWidth: 1.5,
   },
   pulseInnerRing: {
     position: 'absolute',
-    width: 100,
-    height: 100,
-    borderRadius: 50,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
     borderWidth: 1,
   },
   heroIconGradient: {
-    width: 78,
-    height: 78,
-    borderRadius: 24,
+    width: 46,
+    height: 46,
+    borderRadius: 15,
     borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  orbitBadge: {
-    position: 'absolute',
-    width: 30,
-    height: 30,
-    borderRadius: 10,
-    backgroundColor: '#12131E',
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pillBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 14,
     borderWidth: 1,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   pillBadgeText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 1,
+    letterSpacing: 0.9,
   },
   priceRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    justifyContent: 'center',
-    marginBottom: 6,
+    marginBottom: 2,
   },
   priceCurrency: {
-    fontSize: 22,
+    fontSize: 18,
     fontWeight: '800',
     color: '#FFFFFF',
     marginRight: 2,
   },
   priceAmount: {
-    fontSize: 40,
+    fontSize: 28,
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: -1,
+    letterSpacing: -0.8,
   },
   pricePeriod: {
-    fontSize: 14,
+    fontSize: 12.5,
     color: '#9CA3AF',
-    marginLeft: 6,
+    marginLeft: 5,
     fontWeight: '600',
   },
   discountChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginLeft: 10,
+    gap: 5,
+    marginLeft: 8,
     backgroundColor: 'rgba(52, 211, 153, 0.14)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 8,
   },
   strikePrice: {
-    fontSize: 12,
+    fontSize: 11,
     color: '#9CA3AF',
     textDecorationLine: 'line-through',
   },
   saveTag: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#34D399',
   },
   heroSubtitle: {
-    fontSize: 13.5,
-    color: '#9CA3AF',
-    textAlign: 'center',
-    lineHeight: 19,
-    paddingHorizontal: 12,
-  },
-  featureList: {
-    gap: 9,
-    marginBottom: 16,
-  },
-  featureCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.09)',
-    borderRadius: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  featureIconWrap: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  featureTextWrap: {
-    flex: 1,
-  },
-  featureTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    marginBottom: 1,
-  },
-  featureDesc: {
     fontSize: 12,
     color: '#9CA3AF',
     lineHeight: 16,
   },
+  featureList: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  featureCard: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: 14,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+  },
+  featureIconWrap: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  featureTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#E5E7EB',
+    textAlign: 'center',
+    lineHeight: 14,
+  },
   formCard: {
     backgroundColor: 'rgba(255, 255, 255, 0.045)',
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.1)',
-    padding: 18,
+    padding: 14,
   },
   sectionLabel: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: '800',
     color: '#FFFFFF',
     letterSpacing: 0.9,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   inputGroup: {
-    marginBottom: 14,
+    marginBottom: 10,
   },
   inputLabel: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     color: '#9CA3AF',
     letterSpacing: 0.8,
-    marginBottom: 7,
+    marginBottom: 5,
   },
   inputWrap: {
     flexDirection: 'row',
@@ -950,75 +929,78 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10, 10, 16, 0.85)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.12)',
-    borderRadius: 14,
-    paddingHorizontal: 13,
-    height: 48,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 42,
   },
   inputIcon: {
-    marginRight: 10,
+    marginRight: 8,
   },
   input: {
     flex: 1,
     color: '#FFFFFF',
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '600',
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   promoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   applyPromoBtn: {
-    height: 48,
-    paddingHorizontal: 18,
-    borderRadius: 14,
+    height: 42,
+    paddingHorizontal: 16,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   applyPromoText: {
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
   },
   promoFeedback: {
-    marginTop: 6,
-    fontSize: 12.5,
+    marginTop: 5,
+    fontSize: 12,
     fontWeight: '600',
   },
   summaryBox: {
     backgroundColor: 'rgba(10, 10, 16, 0.72)',
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.08)',
-    padding: 14,
-    marginBottom: 14,
+    padding: 11,
+    marginBottom: 10,
   },
   summaryRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 6,
+    marginBottom: 4,
   },
   summaryLabel: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#9CA3AF',
   },
   summaryValue: {
-    fontSize: 13,
+    fontSize: 12.5,
     color: '#FFFFFF',
     fontWeight: '600',
   },
   summaryDivider: {
     height: 1,
     backgroundColor: 'rgba(255, 255, 255, 0.08)',
-    marginVertical: 8,
+    marginVertical: 6,
   },
   summaryTotalLabel: {
-    fontSize: 14.5,
+    fontSize: 14,
     fontWeight: '800',
     color: '#FFFFFF',
   },
   summaryTotalValue: {
-    fontSize: 15.5,
+    fontSize: 15,
     fontWeight: '900',
     color: '#FFFFFF',
   },
@@ -1027,11 +1009,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    borderRadius: 14,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.09)',
-    padding: 12,
-    marginBottom: 14,
+    padding: 10,
+    marginBottom: 12,
   },
   gpayBadge: {
     width: 34,
@@ -1085,8 +1067,8 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   submitBtn: {
-    height: 50,
-    borderRadius: 16,
+    height: 46,
+    borderRadius: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1099,28 +1081,28 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   confirmBox: {
-    marginTop: 14,
+    marginTop: 12,
     backgroundColor: 'rgba(52, 211, 153, 0.08)',
     borderWidth: 1,
     borderColor: 'rgba(52, 211, 153, 0.28)',
     borderRadius: 16,
-    padding: 14,
+    padding: 12,
   },
   confirmTitle: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13.5,
     fontWeight: '800',
   },
   confirmSub: {
     color: '#9CA3AF',
-    fontSize: 12,
-    marginTop: 4,
-    lineHeight: 17,
+    fontSize: 11.5,
+    marginTop: 3,
+    lineHeight: 16,
   },
   confirmBtn: {
-    marginTop: 12,
-    height: 46,
-    borderRadius: 13,
+    marginTop: 10,
+    height: 44,
+    borderRadius: 12,
     backgroundColor: '#34D399',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1131,12 +1113,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   restoreBtn: {
-    marginTop: 14,
+    marginTop: 8,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 8,
+    paddingVertical: 4,
   },
   restoreBtnText: {
     color: '#9CA3AF',

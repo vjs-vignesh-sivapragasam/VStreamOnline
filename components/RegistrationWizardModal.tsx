@@ -8,6 +8,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -473,6 +474,13 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
           </View>
 
           <View style={styles.contentStage} {...panResponder.panHandlers}>
+            <ScrollView
+              style={styles.contentScroll}
+              contentContainerStyle={styles.contentScrollInner}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              bounces={false}
+            >
             {successDone ? (
               <Animated.View
                 entering={ZoomIn.duration(400)}
@@ -718,6 +726,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                 </Text>
               </View>
             )}
+            </ScrollView>
           </View>
 
           {/* Bottom Navigation Footer */}
@@ -787,7 +796,9 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
                       ) : (
                         <>
                           <Ionicons name="rocket-outline" size={18} color="#09090B" />
-                          <Text style={styles.primaryBtnText}>Register Device</Text>
+                          <Text style={styles.primaryBtnText} numberOfLines={1}>
+                            Register Device
+                          </Text>
                         </>
                       )}
                     </LinearGradient>
@@ -872,7 +883,16 @@ const styles = StyleSheet.create({
   },
   contentStage: {
     flex: 1,
+    width: '100%',
+  },
+  contentScroll: {
+    flex: 1,
+    width: '100%',
+  },
+  contentScrollInner: {
+    flexGrow: 1,
     paddingHorizontal: 22,
+    paddingVertical: 12,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1060,6 +1080,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 14.5,
     fontWeight: '600',
+    paddingVertical: 0,
+    textAlignVertical: 'center',
+    includeFontPadding: false,
   },
   noPaymentBanner: {
     flexDirection: 'row',
@@ -1147,7 +1170,7 @@ const styles = StyleSheet.create({
     height: 50,
     width: '100%',
     borderRadius: 16,
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
   },
   primaryBtnText: {
     fontSize: 15.5,
