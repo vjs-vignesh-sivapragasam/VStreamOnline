@@ -72,10 +72,20 @@ const LANG_ISO_MAP: Record<Language, string> = {
     kannada: 'kn',
 };
 
+const LANG_DISPLAY_MAP: Record<Language, string> = {
+    tamil: 'Tamil',
+    english: 'English',
+    hindi: 'Hindi',
+    telugu: 'Telugu',
+    malayalam: 'Malayalam',
+    kannada: 'Kannada',
+};
+
 // ─── Carousel Slide Item Component (matching highlighted design) ────────────
 
 interface SlideItemProps {
     item: CarouselItem;
+    languageLabel: string;
     dimensions: { width: number; height: number; isLandscape: boolean };
     carouselHeight: number;
     onPress: () => void;
@@ -83,6 +93,7 @@ interface SlideItemProps {
 
 const CarouselSlideItem = ({
     item,
+    languageLabel,
     dimensions,
     carouselHeight,
     onPress,
@@ -110,6 +121,17 @@ const CarouselSlideItem = ({
         const cleaned = parsed.replace(/^[a-z0-9\.-]+\.[a-z]{2,6}\s*[-_:]\s*/i, '').trim();
         return cleaned || item.title;
     }, [item.title]);
+
+    const displayYear = useMemo(() => {
+        if (item.year && /^\d{4}$/.test(item.year)) return item.year;
+        const parsedYear = cleanTopicTitle(item.title).year;
+        if (parsedYear) return parsedYear;
+        if (item.publishDate) {
+            const y = new Date(item.publishDate).getFullYear();
+            if (!isNaN(y) && y > 1900) return String(y);
+        }
+        return null;
+    }, [item.year, item.title, item.publishDate]);
 
     return (
         <TouchableOpacity
@@ -146,6 +168,21 @@ const CarouselSlideItem = ({
                     <Text style={styles.slideTitle} numberOfLines={2}>
                         {cleanTitle}
                     </Text>
+
+                    {(displayYear || languageLabel) && (
+                        <View style={styles.slideMetaRow}>
+                            {displayYear && (
+                                <View style={styles.slideMetaPill}>
+                                    <Text style={styles.slideMetaText}>{displayYear}</Text>
+                                </View>
+                            )}
+                            {languageLabel && (
+                                <View style={[styles.slideMetaPill, styles.slideLangPill]}>
+                                    <Text style={styles.slideMetaText}>{languageLabel}</Text>
+                                </View>
+                            )}
+                        </View>
+                    )}
                 </View>
             </ImageBackground>
         </TouchableOpacity>
@@ -394,9 +431,12 @@ export default function PosterCarousel({
         }
     };
 
+    const languageLabel = LANG_DISPLAY_MAP[filter] || filter.charAt(0).toUpperCase() + filter.slice(1);
+
     const renderCarouselItem = ({ item }: { item: CarouselItem; index: number }) => (
         <CarouselSlideItem
             item={item}
+            languageLabel={languageLabel}
             dimensions={dimensions}
             carouselHeight={carouselHeight}
             onPress={() => handleItemPress(item)}
@@ -487,15 +527,40 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     slideTitle: {
-        fontSize: 22,
-        fontWeight: '800',
+        fontSize: 26,
+        fontWeight: '900',
         color: '#ffffff',
         textAlign: 'center',
-        letterSpacing: 0.4,
+        letterSpacing: 0.5,
         textShadowColor: 'rgba(0, 0, 0, 0.95)',
         textShadowOffset: { width: 0, height: 2 },
-        textShadowRadius: 8,
+        textShadowRadius: 10,
         paddingHorizontal: 20,
+    },
+    slideMetaRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
+        marginTop: 10,
+    },
+    slideMetaPill: {
+        paddingHorizontal: 10,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255, 255, 255, 0.14)',
+        borderWidth: 1,
+        borderColor: 'rgba(255, 255, 255, 0.24)',
+    },
+    slideLangPill: {
+        backgroundColor: 'rgba(255, 184, 0, 0.18)',
+        borderColor: 'rgba(255, 184, 0, 0.45)',
+    },
+    slideMetaText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#F3F4F6',
+        letterSpacing: 0.4,
     },
     metaRowText: {
         fontSize: 13,

@@ -72,6 +72,7 @@ public class VLCPlayerView extends FrameLayout {
         try {
             mediaPlayer.attachViews(videoLayout, null, true, false);
             viewsAttached = true;
+            applyResizeMode();
         } catch (Throwable e) {
             e.printStackTrace();
             emitError("Failed to attach VLC video views: " + e.getMessage());
@@ -118,6 +119,7 @@ public class VLCPlayerView extends FrameLayout {
                     emitReadyForDisplay();
                     checkAndEmitLoad();
                     emitAudioAndTextTracks();
+                    applyResizeMode();
                     break;
 
                 case MediaPlayer.Event.Paused:
@@ -257,19 +259,21 @@ public class VLCPlayerView extends FrameLayout {
     private void applyResizeMode() {
         if (isReleased || mediaPlayer == null) return;
 
-        try {
-            if ("cover".equalsIgnoreCase(resizeMode)) {
-                mediaPlayer.setAspectRatio("16:9");
-                mediaPlayer.setScale(0);
-            } else if ("stretch".equalsIgnoreCase(resizeMode)) {
-                mediaPlayer.setAspectRatio(null);
-                mediaPlayer.setScale(1.0f);
-            } else { // "contain" or default
+        mainHandler.post(() -> {
+            if (isReleased || mediaPlayer == null) return;
+            try {
                 mediaPlayer.setAspectRatio(null);
                 mediaPlayer.setScale(0);
+                if ("cover".equalsIgnoreCase(resizeMode)) {
+                    mediaPlayer.setVideoScale(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN);
+                } else if ("stretch".equalsIgnoreCase(resizeMode)) {
+                    mediaPlayer.setVideoScale(MediaPlayer.ScaleType.SURFACE_FILL);
+                } else { // "contain" or default
+                    mediaPlayer.setVideoScale(MediaPlayer.ScaleType.SURFACE_BEST_FIT);
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
-        }
+        });
     }
 
     public void seekTo(double seconds) {

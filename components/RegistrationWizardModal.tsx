@@ -198,6 +198,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
   const [successDone, setSuccessDone] = useState(false);
+  const successDoneRef = useRef(false);
 
   // Ambient floating animations
   const floatY = useSharedValue(0);
@@ -252,7 +253,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
     });
 
     const unsub = subscriptionService.subscribe(() => {
-      if (mounted) {
+      if (mounted && !successDoneRef.current) {
         setRegistered(subscriptionService.isDeviceRegistered());
       }
     });
@@ -386,11 +387,14 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
     }
 
     triggerHaptic('success');
+    successDoneRef.current = true;
     setSuccessDone(true);
-    setTimeout(() => {
-      setRegistered(true);
-    }, 1100);
   }, [username, email, triggerHaptic]);
+
+  const handleFinishWelcome = useCallback(() => {
+    triggerHaptic('light');
+    setRegistered(true);
+  }, [triggerHaptic]);
 
   const activeAccent = useMemo(() => {
     if (step < FEATURE_SLIDES.length) {
@@ -461,7 +465,7 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
               </View>
             </View>
 
-            {!isFormStep && (
+            {!isFormStep && !successDone && (
               <TouchableOpacity
                 onPress={handleSkipToForm}
                 style={styles.skipBtn}
@@ -483,21 +487,164 @@ export function RegistrationWizardModal({ ready = true }: { ready?: boolean }) {
             >
             {successDone ? (
               <Animated.View
-                entering={ZoomIn.duration(400)}
+                entering={ZoomIn.duration(420)}
                 style={styles.successContainer}
               >
-                <View
+                {/* Hero Logo Stage */}
+                <View style={styles.welcomeHeroStage}>
+                  <Animated.View
+                    style={[
+                      styles.pulseOuterRing,
+                      { width: 132, height: 132, borderRadius: 66, borderColor: `${activeAccent}30` },
+                      pulseRingStyle,
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.pulseInnerRing,
+                      {
+                        width: 108,
+                        height: 108,
+                        borderRadius: 54,
+                        borderColor: `${activeAccent}55`,
+                        backgroundColor: `${activeAccent}14`,
+                      },
+                    ]}
+                  />
+                  <Animated.View style={heroFloatStyle}>
+                    <LinearGradient
+                      colors={[`${activeAccent}45`, `${activeAccent}15`]}
+                      style={styles.welcomeLogoCircle}
+                    >
+                      <Image
+                        source={require('../assets/images/icon.png')}
+                        style={styles.welcomeLogoImage}
+                        resizeMode="cover"
+                      />
+                    </LinearGradient>
+                    <View style={styles.welcomeVerifiedBadge}>
+                      <Ionicons name="checkmark" size={14} color="#09090B" />
+                    </View>
+                  </Animated.View>
+
+                  <View style={[styles.orbitBadge, { top: 4, right: 8, borderColor: '#34D39955' }]}>
+                    <Ionicons name="sparkles" size={14} color="#34D399" />
+                  </View>
+                  <View style={[styles.orbitBadge, { bottom: 10, left: 6, borderColor: `${activeAccent}55` }]}>
+                    <Ionicons name="film" size={14} color={activeAccent} />
+                  </View>
+                  <View style={[styles.orbitBadge, { top: 18, left: 2, borderColor: '#38BDF855' }]}>
+                    <Ionicons name="play-circle" size={14} color="#38BDF8" />
+                  </View>
+                </View>
+
+                {/* Activation Pill */}
+                <Animated.View
+                  entering={FadeInDown.delay(120).duration(340)}
                   style={[
-                    styles.successCircle,
-                    { backgroundColor: 'rgba(52, 211, 153, 0.16)', borderColor: '#34D399' },
+                    styles.pillBadge,
+                    {
+                      backgroundColor: 'rgba(52, 211, 153, 0.14)',
+                      borderColor: 'rgba(52, 211, 153, 0.45)',
+                    },
                   ]}
                 >
-                  <Ionicons name="checkmark-done" size={52} color="#34D399" />
+                  <Ionicons name="checkmark-circle" size={14} color="#34D399" />
+                  <Text style={[styles.pillBadgeText, { color: '#34D399' }]}>
+                    REGISTRATION COMPLETE
+                  </Text>
+                </Animated.View>
+
+                {/* Welcome Heading with Vplex Logo Badge */}
+                <Animated.View entering={FadeInDown.delay(200).duration(360)} style={styles.welcomeTitleWrap}>
+                  <Text style={styles.successTitle}>
+                    Welcome, <Text style={{ color: activeAccent }}>{username.trim()}</Text>
+                  </Text>
+                  <View style={styles.welcomeBrandLine}>
+                    <Text style={styles.welcomeToText}>to </Text>
+                    <View style={[styles.welcomeBrandPill, { borderColor: `${activeAccent}55`, backgroundColor: `${activeAccent}18` }]}>
+                      <Image
+                        source={require('../assets/images/icon.png')}
+                        style={styles.welcomeMiniLogo}
+                        resizeMode="cover"
+                      />
+                      <Text style={[styles.welcomeBrandName, { color: '#FFFFFF' }]}>Vplex</Text>
+                    </View>
+                  </View>
+                </Animated.View>
+
+                <Animated.Text entering={FadeInDown.delay(280).duration(360)} style={styles.successSubtitle}>
+                  Your personal cinema hub is ready! Enjoy unlimited 4K streams, curated addons, YouTube & offline downloads.
+                </Animated.Text>
+
+                {/* Welcome Highlights */}
+                <View style={styles.welcomeCardsList}>
+                  {[
+                    {
+                      icon: 'person-circle-outline' as const,
+                      title: `Profile Ready for ${username.trim()}`,
+                      desc: 'Personalized watch history & recommendations synced',
+                      color: activeAccent,
+                    },
+                    {
+                      icon: 'gift-outline' as const,
+                      title: 'Free Trial Activated',
+                      desc: 'Full access unlocked on this device right away',
+                      color: '#34D399',
+                    },
+                    {
+                      icon: 'rocket-outline' as const,
+                      title: 'Hardware-Accelerated Player',
+                      desc: 'Smooth HD & 4K playback with subtitles & multi-audio',
+                      color: '#38BDF8',
+                    },
+                  ].map((item, idx) => (
+                    <Animated.View
+                      key={item.title}
+                      entering={FadeInUp.delay(340 + idx * 90).duration(340)}
+                      style={styles.featureCard}
+                    >
+                      <View
+                        style={[
+                          styles.featureIconWrap,
+                          {
+                            backgroundColor: `${item.color}1C`,
+                            borderColor: `${item.color}40`,
+                          },
+                        ]}
+                      >
+                        <Ionicons name={item.icon} size={20} color={item.color} />
+                      </View>
+                      <View style={styles.featureTextWrap}>
+                        <Text style={styles.featureTitle}>{item.title}</Text>
+                        <Text style={styles.featureDesc}>{item.desc}</Text>
+                      </View>
+                      <Ionicons name="checkmark-circle" size={18} color={`${item.color}CC`} />
+                    </Animated.View>
+                  ))}
                 </View>
-                <Text style={styles.successTitle}>Welcome, {username.trim()}!</Text>
-                <Text style={styles.successSubtitle}>
-                  Your Android device is registered and ready to stream.
-                </Text>
+
+                {/* Start Streaming CTA */}
+                <Animated.View entering={FadeInUp.delay(620).duration(360)} style={styles.welcomeCtaWrap}>
+                  <Pressable
+                    onPress={handleFinishWelcome}
+                    style={({ pressed }) => [
+                      styles.welcomeCtaPressable,
+                      pressed && { transform: [{ scale: 0.97 }] },
+                    ]}
+                  >
+                    <LinearGradient
+                      colors={[activeAccent, '#FF8A00']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={styles.primaryBtn}
+                    >
+                      <Ionicons name="play" size={18} color="#09090B" />
+                      <Text style={styles.primaryBtnText}>Start Streaming</Text>
+                      <Ionicons name="arrow-forward" size={18} color="#09090B" />
+                    </LinearGradient>
+                  </Pressable>
+                </Animated.View>
               </Animated.View>
             ) : currentSlide ? (
               <View key={currentSlide.id} style={styles.slideWrap}>
@@ -1181,28 +1328,102 @@ const styles = StyleSheet.create({
   successContainer: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 16,
+    width: '100%',
   },
-  successCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    borderWidth: 2,
+  welcomeHeroStage: {
+    width: 148,
+    height: 148,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
+    marginBottom: 18,
+  },
+  welcomeLogoCircle: {
+    width: 84,
+    height: 84,
+    borderRadius: 24,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 184, 0, 0.55)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  welcomeLogoImage: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+  },
+  welcomeVerifiedBadge: {
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: '#34D399',
+    borderWidth: 2,
+    borderColor: '#07070B',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  welcomeTitleWrap: {
+    alignItems: 'center',
+    marginBottom: 10,
   },
   successTitle: {
-    fontSize: 26,
+    fontSize: 27,
     fontWeight: '800',
     color: '#FFFFFF',
     textAlign: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
+  },
+  welcomeBrandLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  welcomeToText: {
+    fontSize: 21,
+    fontWeight: '700',
+    color: '#E5E7EB',
+  },
+  welcomeBrandPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  welcomeMiniLogo: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+  },
+  welcomeBrandName: {
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   successSubtitle: {
-    fontSize: 14.5,
+    fontSize: 14,
     color: '#9CA3AF',
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: 20,
+    paddingHorizontal: 10,
+    marginBottom: 20,
+  },
+  welcomeCardsList: {
+    width: '100%',
+    gap: 10,
+    marginBottom: 22,
+  },
+  welcomeCtaWrap: {
+    width: '100%',
+  },
+  welcomeCtaPressable: {
+    width: '100%',
   },
 });

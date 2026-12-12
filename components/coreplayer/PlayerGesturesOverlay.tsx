@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { NativeModules, PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
+import { Dimensions, PanResponder, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -7,7 +7,6 @@ import { useTheme } from '@/contexts/ThemeContext';
 const getNativeBrightness = (): any => {
   if (Platform.OS === 'web') return null;
   try {
-    if (!(globalThis as any)?.expo?.modules?.ExpoBrightness) return null;
     return require('expo-brightness');
   } catch {
     return null;
@@ -17,7 +16,6 @@ const getNativeBrightness = (): any => {
 const getNativeVolumeManager = (): any => {
   if (Platform.OS === 'web') return null;
   try {
-    if (!NativeModules?.VolumeManager) return null;
     return require('react-native-volume-manager')?.VolumeManager || null;
   } catch {
     return null;
@@ -67,7 +65,10 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
 }) => {
   const { theme } = useTheme();
   const accentColor = theme.primary || '#FFB800';
-  const [layout, setLayout] = useState({ width: 0, height: 0 });
+  const [layout, setLayout] = useState(() => {
+    const win = Dimensions.get('window');
+    return { width: win.width, height: win.height };
+  });
   const [hud, setHud] = useState<ActiveHud>(null);
   const [internalBrightness, setInternalBrightness] = useState<number>(externalBrightness ?? 0.5);
   const [internalVolume, setInternalVolume] = useState<number>(externalVolume ?? 0.5);
@@ -130,9 +131,15 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if (!swipeStartRef.current && typeof externalVolume === 'number' && !isNaN(externalVolume)) {
+      setInternalVolume(Math.max(0, Math.min(1, externalVolume)));
+    }
+  }, [externalVolume]);
+
   const applyBrightness = useCallback(
     (next: number) => {
-      const clamped = Math.max(0, Math.min(1, next));
+      const clamped = Math.max(0.05, Math.min(1, next));
       setInternalBrightness(clamped);
       onBrightnessChange?.(clamped);
       const Brightness = getNativeBrightness();
@@ -151,9 +158,7 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
     (next: number) => {
       const clamped = Math.max(0, Math.min(1, next));
       setInternalVolume(clamped);
-      if (!hasNativeVolume) {
-        onVolumeChange?.(clamped);
-      }
+      onVolumeChange?.(clamped);
       const VolumeManager = getNativeVolumeManager();
       if (VolumeManager?.setVolume) {
         try {
@@ -163,7 +168,7 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
         }
       }
     },
-    [onVolumeChange, hasNativeVolume]
+    [onVolumeChange]
   );
 
   const latestRef = useRef({
@@ -215,8 +220,8 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
         Math.abs(gestureState.dy) > Math.abs(gestureState.dx),
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: (evt) => {
-        const { width } = latestRef.current.layout;
-        const x = evt.nativeEvent.locationX;
+        const width = latestRef.current.layout.width || Dimensions.get('window').width;
+        const x = evt.nativeEvent.pageX ?? evt.nativeEvent.locationX ?? 0;
         const side: 'left' | 'right' = width > 0 && x >= width / 2 ? 'right' : 'left';
         swipeStartRef.current = {
           side,
@@ -233,8 +238,8 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
           return;
         }
         if (!swipeStartRef.current) {
-          const { width } = latestRef.current.layout;
-          const x = evt.nativeEvent.locationX;
+          const width = latestRef.current.layout.width || Dimensions.get('window').width;
+          const x = gestureState.x0 || evt.nativeEvent.pageX || evt.nativeEvent.locationX || 0;
           const side: 'left' | 'right' = width > 0 && x >= width / 2 ? 'right' : 'left';
           swipeStartRef.current = {
             side,
@@ -268,8 +273,8 @@ export const PlayerGesturesOverlay: React.FC<PlayerGesturesOverlayProps> = ({
         swipeStartRef.current = null;
         if (!isTap) return;
 
-        const { width } = latestRef.current.layout;
-        const x = evt.nativeEvent.locationX;
+        const width = latestRef.current.layout.width || Dimensions.get('window').width;
+        const x = evt.nativeEvent.pageX ?? evt.nativeEvent.locationX ?? 0;
         const side: 'left' | 'right' = width > 0 && x >= width / 2 ? 'right' : 'left';
         const now = Date.now();
         const prevTap = lastTapRef.current;
@@ -398,6 +403,7 @@ const styles = StyleSheet.create({
     right: 0,
     alignItems: 'center',
     zIndex: 150,
+    elevation: 30,
   },
   hudPill: {
     flexDirection: 'row',
@@ -433,6 +439,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: '44%',
     zIndex: 150,
+    elevation: 30,
   },
   seekLeft: {
     left: '14%',

@@ -30,6 +30,7 @@ import {
     ExtendedMediaPlayerProps
 } from "../coreplayer";
 import { View, Text } from "../Themed";
+import { SubtitlePickerModal } from "../coreplayer/SubtitlePickerModal";
 import KSPlayerView, { isKSPlayerAvailable } from './KSPlayerView';
 
 const RNResizeMode = { COVER: 'cover', CONTAIN: 'contain', STRETCH: 'stretch' };
@@ -88,6 +89,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     const playerState = usePlayerState();
     const uiState = useUIState();
     const settings = useEnhancedPlayerSettings();
+    const [showSubtitleModal, setShowSubtitleModal] = useState(false);
     const timers = useTimers();
     const animations = usePlayerAnimations();
 
@@ -684,23 +686,15 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                             )}
 
                             {availableTextTracks.length > 0 && (
-                                <MenuWrapper
-                                    style={{ zIndex: 1000 }}
-                                    title="Subtitles"
-                                    ref={subtitleMenuRef}
-                                    onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                    actions={subtitleActions}
-                                    shouldOpenOnLongPress={false}
-                                    themeVariant="dark"
-                                    onOpenMenu={handleMenuOpen}
-                                    onCloseMenu={handleMenuClose}
+                                <TouchableOpacity
+                                    style={styles.controlButton}
+                                    onPress={() => {
+                                        handleMenuOpen();
+                                        setShowSubtitleModal(true);
+                                    }}
                                 >
-                                    <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                        if (Platform.OS === 'android') subtitleMenuRef.current?.show();
-                                    }}>
-                                        <MaterialIcons name="closed-caption" size={24} color="white" />
-                                    </TouchableOpacity>
-                                </MenuWrapper>
+                                    <MaterialIcons name="closed-caption" size={24} color="white" />
+                                </TouchableOpacity>
                             )}
 
                             <MenuWrapper
@@ -752,6 +746,21 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                 show={showContentFitLabel}
                 contentFit={contentFit}
                 opacity={contentFitLabelOpacity}
+            />
+
+            <SubtitlePickerModal
+                visible={showSubtitleModal}
+                textTracks={availableTextTracks}
+                selectedTrackId={selectedTextTrack}
+                onSelectTrack={handleTextTrackSelect}
+                subtitlePosition={settings.subtitlePosition}
+                onSelectPosition={handleSubtitlePositionSelect}
+                subtitleDelay={settings.subtitleDelay}
+                onSelectDelay={handleSubtitleDelaySelect}
+                onClose={() => {
+                    setShowSubtitleModal(false);
+                    handleMenuClose();
+                }}
             />
         </View>
     );

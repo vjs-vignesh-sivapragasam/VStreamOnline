@@ -57,14 +57,14 @@ function groupToItem(group: GroupedItem, type: 'movie' | 'series'): PosterItemDa
 const POSTER_LIST_CACHE_KEY = 'vstream_poster_list_cache_v1';
 const globalPosterCache = new Map<string, string | null>();
 
-// Initialize persistent cache from disk
+// Initialize persistent cache from disk (ignore null entries so failed lookups can retry)
 try {
   const saved = storageService.getItem(POSTER_LIST_CACHE_KEY as any);
   if (saved) {
     const parsed = JSON.parse(saved);
     if (typeof parsed === 'object' && parsed !== null) {
       for (const [k, v] of Object.entries(parsed)) {
-        if (typeof v === 'string' || v === null) {
+        if (typeof v === 'string' && v.length > 0) {
           globalPosterCache.set(k, v);
         }
       }
@@ -130,6 +130,7 @@ const PosterItem = React.memo(({
   showYear?: boolean;
 }) => {
   const [imgError, setImgError] = useState(false);
+  const [triedTmdbFallback, setTriedTmdbFallback] = useState(false);
   const [isPressed, setIsPressed] = useState(false);
 
   const titleKey = useMemo(() => {
@@ -137,20 +138,27 @@ const PosterItem = React.memo(({
   }, [item.name, item.year, item.type]);
 
   const [posterUri, setPosterUri] = useState<string | null>(() => {
-    if (item.poster) return item.poster;
-    return globalPosterCache.get(titleKey) || null;
+    const cached = globalPosterCache.get(titleKey);
+    if (cached) return cached;
+    return item.poster || null;
   });
 
+  // Reset image error state when item or resolved poster changes
   useEffect(() => {
-    if (item.poster) {
-      setPosterUri(item.poster);
-      globalPosterCache.set(titleKey, item.poster);
-      schedulePersistGlobalPosterCache();
+    setImgError(false);
+  }, [posterUri, item.poster, titleKey]);
+
+  useEffect(() => {
+    setTriedTmdbFallback(false);
+
+    const cached = globalPosterCache.get(titleKey);
+    if (cached) {
+      setPosterUri(cached);
       return;
     }
 
-    if (globalPosterCache.has(titleKey)) {
-      setPosterUri(globalPosterCache.get(titleKey) || null);
+    if (item.poster) {
+      setPosterUri(item.poster);
       return;
     }
 
@@ -168,12 +176,13 @@ const PosterItem = React.memo(({
         if (poster) {
           globalPosterCache.set(titleKey, poster);
           schedulePersistGlobalPosterCache();
-          if (isMounted) setPosterUri(poster);
-        } else {
-          globalPosterCache.set(titleKey, null);
+          if (isMounted) {
+            setImgError(false);
+            setPosterUri(poster);
+          }
         }
       } catch {
-        globalPosterCache.set(titleKey, null);
+        // Do not cache null on error so future renders can retry
       }
     });
 
@@ -181,6 +190,33 @@ const PosterItem = React.memo(({
       isMounted = false;
     };
   }, [item.poster, item.name, item.year, item.type, titleKey]);
+
+  const handleImageError = useCallback(() => {
+    if (!triedTmdbFallback && item.name) {
+      setTriedTmdbFallback(true);
+      posterQueue.enqueue(async () => {
+        try {
+          const fallbackPoster = await tmdbService.getMoviePoster(
+            item.name,
+            item.year || undefined,
+            item.type
+          );
+          if (fallbackPoster && fallbackPoster !== posterUri) {
+            globalPosterCache.set(titleKey, fallbackPoster);
+            schedulePersistGlobalPosterCache();
+            setImgError(false);
+            setPosterUri(fallbackPoster);
+            return;
+          }
+        } catch {
+          // Ignore and show fallback icon below
+        }
+        setImgError(true);
+      });
+      return;
+    }
+    setImgError(true);
+  }, [triedTmdbFallback, item.name, item.year, item.type, posterUri, titleKey]);
 
   const handlePress = async () => {
     if (await isHapticsSupported()) {
@@ -219,8 +255,12 @@ const PosterItem = React.memo(({
       <View style={{ position: 'relative' }}>
         {activePoster && !imgError ? (
           <Image
-            source={{ uri: activePoster, cache: 'force-cache' as any }}
-            onError={() => setImgError(true)}
+            source={
+              Platform.OS === 'ios'
+                ? { uri: activePoster, cache: 'force-cache' as any }
+                : { uri: activePoster }
+            }
+            onError={handleImageError}
             style={[styles.posterImage, { width: posterWidth, height: posterHeight }]}
             resizeMode="cover"
           />

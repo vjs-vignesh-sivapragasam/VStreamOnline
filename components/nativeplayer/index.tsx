@@ -37,6 +37,7 @@ import {
 import { PlayerGesturesOverlay } from "../coreplayer/PlayerGesturesOverlay";
 import { ResolutionPickerModal } from "../coreplayer/ResolutionPickerModal";
 import { AudioPickerModal } from "../coreplayer/AudioPickerModal";
+import { SubtitlePickerModal } from "../coreplayer/SubtitlePickerModal";
 import { useTheme } from '@/contexts/ThemeContext';
 import { View, Text } from "../Themed";
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -95,6 +96,7 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     const settings = useEnhancedPlayerSettings();
     const [showResolutionModal, setShowResolutionModal] = useState(false);
     const [showAudioModal, setShowAudioModal] = useState(false);
+    const [showSubtitleModal, setShowSubtitleModal] = useState(false);
     const timers = useTimers();
     const animations = usePlayerAnimations();
 
@@ -178,14 +180,27 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
     const computedVideoStyle = useMemo(() => {
         const w = containerDimensions.width > 0 ? containerDimensions.width : Math.max(windowWidth, windowHeight);
         const h = containerDimensions.height > 0 ? containerDimensions.height : Math.min(windowWidth, windowHeight);
-        return {
+        const baseStyle = {
             position: 'absolute' as const,
             top: 0,
             left: 0,
             width: w,
             height: h,
         };
-    }, [containerDimensions, windowWidth, windowHeight]);
+        if (Platform.OS === 'web') {
+            const objectFit =
+                contentFit === ResizeMode.COVER
+                    ? 'cover'
+                    : contentFit === ResizeMode.STRETCH
+                    ? 'fill'
+                    : 'contain';
+            return {
+                ...baseStyle,
+                objectFit,
+            } as any;
+        }
+        return baseStyle;
+    }, [containerDimensions, windowWidth, windowHeight, contentFit]);
 
     useEffect(() => {
         hasAutoPresentedFullscreenRef.current = false;
@@ -844,23 +859,15 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                                 )}
 
                                 {availableTextTracks.length > 0 && (
-                                    <MenuWrapper
-                                        style={{ zIndex: 1000 }}
-                                        title="Subtitles"
-                                        ref={subtitleMenuRef}
-                                        onPressAction={Platform.OS === 'web' ? handleWebAction : handleNativeAction}
-                                        actions={subtitleActions}
-                                        shouldOpenOnLongPress={false}
-                                        themeVariant="dark"
-                                        onOpenMenu={handleMenuOpen}
-                                        onCloseMenu={handleMenuClose}
+                                    <TouchableOpacity
+                                        style={styles.controlButton}
+                                        onPress={() => {
+                                            handleMenuOpen();
+                                            setShowSubtitleModal(true);
+                                        }}
                                     >
-                                        <TouchableOpacity style={styles.controlButton} onPress={() => {
-                                            if (Platform.OS === 'android') subtitleMenuRef.current?.show();
-                                        }}>
-                                            <MaterialIcons name="closed-caption" size={24} color="white" />
-                                        </TouchableOpacity>
-                                    </MenuWrapper>
+                                        <MaterialIcons name="closed-caption" size={24} color="white" />
+                                    </TouchableOpacity>
                                 )}
 
                                 <MenuWrapper
@@ -946,6 +953,18 @@ export const MediaPlayer: React.FC<ExtendedMediaPlayerProps> = ({
                     onSelectTrack={handleAudioSelect}
                     onClose={() => {
                         setShowAudioModal(false);
+                        handleMenuClose();
+                    }}
+                />
+
+                <SubtitlePickerModal
+                    visible={showSubtitleModal}
+                    textTracks={availableTextTracks}
+                    selectedTrackId={selectedTextTrack}
+                    onSelectTrack={handleTextTrackSelect}
+                    showPositionAndDelay={false}
+                    onClose={() => {
+                        setShowSubtitleModal(false);
                         handleMenuClose();
                     }}
                 />

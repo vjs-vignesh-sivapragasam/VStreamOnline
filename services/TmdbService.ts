@@ -225,39 +225,68 @@ class TmdbService {
     const cacheKey = `${query.toLowerCase()}_${searchYear || 'noyear'}_${passedType || 'any'}`;
 
     if (this.posterCache.has(cacheKey)) {
-      return this.posterCache.get(cacheKey)!;
+      const cached = this.posterCache.get(cacheKey);
+      if (cached) return cached;
     }
 
     if (this.inMemoryCache.has(cacheKey)) {
       const p = this.inMemoryCache.get(cacheKey)?.posterUrl || null;
-      this.posterCache.set(cacheKey, p);
-      return p;
+      if (p) {
+        this.posterCache.set(cacheKey, p);
+        return p;
+      }
     }
 
     try {
       const apiKey = this.getApiKey();
       const preferredLang = detectLanguageCode(rawTitle);
       const isSeries = passedType === 'series';
-      const searchEndpoint = isSeries
-        ? `${TMDB_BASE_URL}/search/tv?api_key=${apiKey}&query=${encodeURIComponent(query)}${
-            searchYear ? `&first_air_date_year=${searchYear}` : ''
-          }`
-        : `${TMDB_BASE_URL}/search/movie?api_key=${apiKey}&query=${encodeURIComponent(query)}${
-            searchYear ? `&primary_release_year=${searchYear}` : ''
-          }`;
+      const baseEndpoint = isSeries
+        ? `${TMDB_BASE_URL}/search/tv?api_key=${apiKey}&query=${encodeURIComponent(query)}`
+        : `${TMDB_BASE_URL}/search/movie?api_key=${apiKey}&query=${encodeURIComponent(query)}`;
+      const yearParam = searchYear
+        ? isSeries
+          ? `&first_air_date_year=${searchYear}`
+          : `&primary_release_year=${searchYear}`
+        : '';
 
-      const res = await fetch(searchEndpoint);
+      let res = await fetch(`${baseEndpoint}${yearParam}`);
+      let best: any = null;
       if (res.ok) {
         const data = await res.json();
-        const best = this.findBestMatch(data.results, query, searchYear, preferredLang);
-        if (best?.poster_path) {
-          const posterUrl = `${TMDB_IMAGE_BASE}/w342${best.poster_path}`;
-          this.posterCache.set(cacheKey, posterUrl);
-          this.persistPostersDebounced();
-          return posterUrl;
+        best = this.findBestMatch(data.results, query, searchYear, preferredLang);
+      }
+
+      // Retry without year filter if year-constrained search returned no poster
+      if (!best?.poster_path && yearParam) {
+        res = await fetch(baseEndpoint);
+        if (res.ok) {
+          const data = await res.json();
+          best = this.findBestMatch(data.results, query, searchYear, preferredLang);
         }
       }
-      this.posterCache.set(cacheKey, null);
+
+      // Fallback to multi-search if typed search returned no poster
+      if (!best?.poster_path) {
+        const multiRes = await fetch(
+          `${TMDB_BASE_URL}/search/multi?api_key=${apiKey}&query=${encodeURIComponent(query)}`
+        );
+        if (multiRes.ok) {
+          const multiData = await multiRes.json();
+          const filtered = (multiData.results || []).filter(
+            (r: any) => (r.media_type === 'movie' || r.media_type === 'tv') && r.poster_path
+          );
+          best = this.findBestMatch(filtered, query, searchYear, preferredLang);
+        }
+      }
+
+      if (best?.poster_path) {
+        const posterUrl = `${TMDB_IMAGE_BASE}/w342${best.poster_path}`;
+        this.posterCache.set(cacheKey, posterUrl);
+        this.persistPostersDebounced();
+        return posterUrl;
+      }
+
       return null;
     } catch {
       return null;
